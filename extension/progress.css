@@ -395,3 +395,7 @@ body[data-tab="companies"] #connection { display: none; }
 .tick { width: 3px; height: 12px; border-radius: 1px; background: var(--line-strong); }
 .tick.on { background: #ffa116; }
 @media (max-width: 520px) { .problem-link { grid-template-columns: 24px minmax(0, 1fr) 44px; } .ticks { display: none; } .company-head { align-items: flex-start; flex-direction: column; gap: 8px; } }
+
+/* The first Companies view fills the window exactly: no bottom padding and no scrollbar (companies.js fitToScreen). */
+body[data-tab="companies"].grid-fit main { padding-bottom: 16px; }
+html:has(body[data-tab="companies"].grid-fit), body[data-tab="companies"].grid-fit { overflow: hidden; }

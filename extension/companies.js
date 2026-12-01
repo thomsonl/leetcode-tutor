@@ -141,8 +141,15 @@ function companyData() {
 
 const when = (ms) => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
+// While the first view (no search text) is showing, the page gives up its bottom padding and its scrollbar,
+// so the grid can use every pixel of the window (see progress.css, body.grid-fit).
+function setGridFit() {
+  document.body.classList.toggle('grid-fit', state.view === 'grid' && !state.query.trim());
+}
+
 function render() {
   if (!panelNode) return;
+  setGridFit();
   panelNode.replaceChildren(state.view === 'list' ? listView() : gridView());
   const grid = state.view === 'grid' && !state.query.trim() ? panelNode.querySelector('.company-grid') : null;
   if (grid) fitToScreen(grid, [...grid.children]);
@@ -166,6 +173,7 @@ function gridView() {
   });
   search.addEventListener('input', () => {
     state.query = search.value;
+    setGridFit();
     const caret = search.selectionStart;
     drawGrid(wrap.querySelector('.company-grid-box'));
     search.setSelectionRange(caret, caret);
