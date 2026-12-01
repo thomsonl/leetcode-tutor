@@ -11,6 +11,7 @@
         "Changed the Settings page subtitle from Tutor settings to Settings.",
         "Renamed the Progress tab to Problem Sets.",
         "Added a Companies tab: search for a company or pick one of the top companies, then see the problems it asks most, with a check next to the ones you solved. Sort by frequency or by difficulty.",
+        "Added company logos to the Companies tab, shown on each company's tile.",
         "Made the progress popup on LeetCode pages show two tabs, Problem Sets and Companies. Companies opens on the company you looked at last.",
         "Made the company lists update every day without an extension update."
       ]

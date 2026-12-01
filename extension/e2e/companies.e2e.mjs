@@ -83,7 +83,8 @@ try {
     await page.waitFor(`document.querySelector('.company')`, { what: 'the grid' });
     const names = await page.eval(`[...document.querySelectorAll('.company-name')].map((n) => n.textContent).join('|')`);
     check(names === 'Google|Meta|Amazon|Goldman Sachs', names);
-    check(await page.eval(`document.querySelectorAll('img').length === 1`), 'no logo images beyond the page icon');
+    check(await page.eval(`[...document.querySelectorAll('.company-tile img')].every((i) => i.src.startsWith('chrome-extension://') && i.naturalWidth > 0)`), 'logos are extension files and they load');
+    check(await page.eval(`document.querySelector('.company[data-slug="google"] .company-tile img') !== null`), 'Google has its logo');
     await page.screenshot(path.join(shots, 'companies-grid.png'), { width: 1100, height: 700 });
     await page.type('#company-search', 'zeb');
     await page.waitFor(`document.querySelectorAll('.company').length === 1`, { what: 'one search result' });

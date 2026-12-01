@@ -3,12 +3,15 @@
 //
 // The data is the daily snapshot in shared/company-data.js (built by
 // company-data/build.mjs), fetched one company at a time and cached for a day.
-// Icons are letter tiles drawn here, not company logos: no image is loaded
-// from anywhere, and no trademark is copied.
+// A company's tile is its logo when one is bundled (company-icons/, listed in
+// shared/company-icon-map.js, see company-icons/NOTICE.md) and its letters
+// otherwise. Every image is a file of the extension: nothing is loaded from
+// the internet, so no logo service learns what you look at.
 //
 // An ES module like changelog.js, loaded by settings.html.
 
 import { COMPANY_DATA_BASE, createCompanyData } from './shared/company-data.js';
+import { COMPANY_ICONS } from './shared/company-icon-map.js';
 import { SOLVED_KEY, normalizeSolved } from './shared/solved.js';
 
 // The company opened last, so the popup can start on its list.
@@ -74,6 +77,14 @@ export function initials(name) {
   const words = String(name).replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (!words.length) return '?';
   return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
+}
+
+// The tile for a company: its bundled logo on the brand's color, else letters.
+export function companyTile(slug, name, extraClass = '') {
+  const bg = COMPANY_ICONS[slug];
+  const cls = `company-tile${extraClass ? ` ${extraClass}` : ''}`;
+  if (bg) return h('span', { class: `${cls} has-logo`, 'aria-hidden': 'true', style: `background:#${bg}` }, h('img', { src: `company-icons/${slug}.svg`, alt: '', width: '28', height: '28' }));
+  return h('span', { class: cls, 'aria-hidden': 'true', text: initials(name), style: `--hue:${tileHue(slug)}` });
 }
 
 function h(tag, attrs, ...children) {
@@ -162,7 +173,7 @@ function drawGrid(box) {
   const grid = h('div', { class: 'company-grid', role: 'list' });
   for (const c of list) {
     const name = displayName(c);
-    const tile = h('span', { class: 'company-tile', 'aria-hidden': 'true', text: initials(name), style: `--hue:${tileHue(c.slug)}` });
+    const tile = companyTile(c.slug, name);
     const button = h('button', { type: 'button', class: 'company', 'data-slug': c.slug, 'aria-label': `${name}, ${c.count} problems` }, tile, h('span', { class: 'company-name', text: name }));
     button.addEventListener('click', () => openCompany(c.slug));
     grid.append(h('div', { role: 'listitem' }, button));
@@ -194,6 +205,7 @@ function listView() {
     'div',
     { class: 'company-head' },
     back,
+    companyTile(company.data.slug, name, 'small'),
     h('div', {}, h('h2', { class: 'company-title', text: name }), h('p', { class: 'help', text: `${timeframe.length} problems, most asked first` }))
   );
   const sortBar = h('div', { class: 'sort-bar', role: 'group', 'aria-label': 'Sort problems' });

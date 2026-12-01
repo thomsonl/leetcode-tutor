@@ -361,6 +361,10 @@ body[data-tab="companies"] #connection { display: none; }
 .company:hover { background: var(--fill); border-color: var(--line-strong); }
 .company:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .company-tile { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px; background: hsl(var(--hue) 55% 42%); color: #fff; font: 700 20px/1 inherit; font-family: inherit; letter-spacing: 0.02em; }
+.company-tile.has-logo { background-color: transparent; }
+.company-tile img { display: block; width: 28px; height: 28px; }
+.company-tile.small { width: 40px; height: 40px; border-radius: 10px; font-size: 15px; flex: none; }
+.company-tile.small img { width: 22px; height: 22px; }
 .company-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; }
 .companies-credit { margin-top: 20px; }
 
