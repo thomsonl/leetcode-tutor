@@ -2369,7 +2369,7 @@
   // Matches companion/sign-in.js's message, with the commands as code.
   const SIGN_IN_BANNERS = {
     claude: "Claude Code is not signed in. In a terminal, run `claude` and type `/login`, then send your message again.",
-    chatgpt: "The Codex CLI is not signed in to ChatGPT. In a terminal, run `codex login` and choose ChatGPT, then send your message again.",
+    chatgpt: "The Codex CLI is not signed in to ChatGPT. In a terminal, run `codex login` (it opens your browser to sign in with ChatGPT), then send your message again.",
   };
 
   function describeConnection() {

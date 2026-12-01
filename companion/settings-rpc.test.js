@@ -173,7 +173,7 @@ test('ChatGPT with codex signed out is the same plain instruction', async (t) =>
   assert.deepEqual(res, {
     ok: false,
     signIn: true,
-    message: 'The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login and choose ChatGPT, then press Test connection again.',
+    message: 'The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login (it opens your browser to sign in with ChatGPT), then press Test connection again.',
   });
 });
 

@@ -221,7 +221,7 @@ test('a missing sign-in, from the turn or from stderr, is one plain instruction 
     await assert.rejects(backend.sendMessage('hi'), (err) => {
       assert.equal(err.code, 'signin', mode);
       assert.equal(err.provider, 'chatgpt');
-      assert.equal(err.message, 'The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login and choose ChatGPT, then send your message again.');
+      assert.equal(err.message, 'The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login (it opens your browser to sign in with ChatGPT), then send your message again.');
       return true;
     });
   }

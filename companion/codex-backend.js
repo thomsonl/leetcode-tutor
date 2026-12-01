@@ -341,7 +341,7 @@ export class CodexBackend {
         if (err.code === 'ENOENT') {
           finish(
             reject,
-            new Error('the Codex CLI was not found. Install it (npm install -g @openai/codex), then run "codex login" and choose ChatGPT')
+            new Error('the Codex CLI was not found. Install it (npm install -g @openai/codex), then run "codex login" to sign in with ChatGPT')
           );
         } else {
           finish(reject, new Error(`could not start codex: ${err.message}`));

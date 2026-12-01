@@ -1307,7 +1307,7 @@ process.stdin.on('end', () => {
   assert.equal(configs().at(-1).attention, undefined, 'nothing is asked before anything failed');
   const message = (text) => postJson(port, '/panel/message', { text, problemSlug: 'two-sum' }, { origin: LEETCODE });
   const ends = () => panel.events.filter((e) => e.type === 'turn-end');
-  const SIGN_IN = 'The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login and choose ChatGPT, then send your message again.';
+  const SIGN_IN = 'The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login (it opens your browser to sign in with ChatGPT), then send your message again.';
 
   assert.equal((await message('first question')).status, 202);
   await until(() => ends().length === 1, 15000, 'the failed reply');

@@ -199,7 +199,7 @@ export function createSettingsRpc(deps) {
       if (effective.provider === 'chatgpt') {
         const login = await checkCodexLogin({ ...(deps.codexCommand || {}), env: deps.env });
         if (!login.ok && login.signedOut) return signedOut();
-        if (!login.ok) return { ok: false, message: `ChatGPT sign-in: ${login.message}. Run "codex login" and choose ChatGPT.`, provider: effective.provider };
+        if (!login.ok) return { ok: false, message: `ChatGPT sign-in: ${login.message}. Run "codex login" in a terminal to sign in with ChatGPT.`, provider: effective.provider };
       }
       const backend = await deps.buildBackend(effective);
       const reply = await withTimeout(backend.sendMessage(TEST_PROMPT, {}), TEST_TIMEOUT_MS, PROVIDERS[effective.provider].label);

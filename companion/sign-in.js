@@ -16,7 +16,7 @@ export const SIGN_IN_CODE = 'signin';
 // What the student is told. `then` is the step after signing in.
 export function signInMessage(provider, then = 'send your message again') {
   if (provider === 'chatgpt') {
-    return `The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login and choose ChatGPT, then ${then}.`;
+    return `The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login (it opens your browser to sign in with ChatGPT), then ${then}.`;
   }
   return `Claude Code is not signed in. In a terminal, run claude and type /login, then ${then}.`;
 }

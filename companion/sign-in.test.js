@@ -31,7 +31,7 @@ test('the error is the instruction itself, with where to sign in, and is marked'
   assert.equal(isSignInError(claude), true);
   assert.equal(claude.provider, 'claude');
   assert.equal(claude.message, 'Claude Code is not signed in. In a terminal, run claude and type /login, then send your message again.');
-  assert.equal(signInMessage('chatgpt', 'press Test connection again'), 'The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login and choose ChatGPT, then press Test connection again.');
+  assert.equal(signInMessage('chatgpt', 'press Test connection again'), 'The Codex CLI is not signed in to ChatGPT. In a terminal, run codex login (it opens your browser to sign in with ChatGPT), then press Test connection again.');
   assert.equal(isSignInError(new Error('Not logged in')), false);
   assert.doesNotMatch(claude.message + signInMessage('chatgpt'), /\u2014/);
 });
