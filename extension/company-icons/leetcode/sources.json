@@ -48,7 +48,28 @@
   "rippling": "https://assets.leetcode.com/users/images/4b3fc4f3-c95c-493d-ab71-fdc89aedc47e_1720146490.6912944.png",
   "zoho": "https://assets.leetcode.com/users/images/317f17d0-a9de-42f3-b622-0d3ecbbee15c_1775803734.1263413.png",
   "flipkart": "https://assets.leetcode.com/users/images/0d4c7834-213f-4ad9-8626-d4514996fbbf_1775805329.58791.webp",
-  "hrt": "https://assets.leetcode.com/users/images/10de9ba6-472c-477c-8f60-010d49ddccb2_1775806163.16447.png"
+  "hrt": "https://assets.leetcode.com/users/images/10de9ba6-472c-477c-8f60-010d49ddccb2_1775806163.16447.png",
+  "agoda": "https://assets.leetcode.com/users/images/b092322e-3510-48a0-9982-19fae5918b71_1720146547.5576372.jpeg",
+  "twilio": "https://assets.leetcode.com/users/images/0a6db12e-c2b8-41a4-8e86-dd5c1c63cc04_1775806635.5788898.png",
+  "american-express": "https://assets.leetcode.com/users/images/c845d521-892d-4632-a847-9a388f4af144_1720146507.0868392.png",
+  "huawei": "https://assets.leetcode.com/users/images/7e78ef19-5708-4a0e-ba24-c97d1597e5c4_1775807103.3899143.png",
+  "mathworks": "https://assets.leetcode.com/static_assets/company/matlab.png",
+  "intel": "https://assets.leetcode.com/users/images/adb831a0-ee30-4441-95fe-a069c1072630_1775877973.7830799.png",
+  "grab": "https://assets.leetcode.com/static_assets/company/grab-logo-512x512.png",
+  "yahoo": "https://assets.leetcode.com/users/images/c9ef9a91-d860-4778-b65d-a3ad18029ae3_1775803325.0768313.png",
+  "akuna-capital": "https://assets.leetcode.com/users/images/1054b458-d57c-4fe3-ae70-0eea8e48094f_1775809574.3675208.jpeg",
+  "palo-alto-networks": "https://assets.leetcode.com/users/images/9c613929-6440-4984-a747-ea8277933cff_1720148766.2981982.jpeg",
+  "epam-systems": "https://assets.leetcode.com/users/images/c3da24a0-cb36-474e-82c8-d461992b46b6_1775806957.3864608.webp",
+  "deloitte": "https://assets.leetcode.com/users/images/9055d976-cce3-4878-aed4-044df43b860d_1720148457.3257318.png",
+  "squarepoint-capital": "https://assets.leetcode.com/users/images/c92d4377-4764-443c-a8e1-201da45832fb_1720165052.321286.png",
+  "robinhood": "https://assets.leetcode.com/users/images/cf1a986d-ab67-49f0-8c9d-42b0d7019fc2_1775805285.4529495.png",
+  "sap": "https://assets.leetcode.com/users/images/ec51cb0b-714f-4384-9ba0-385c8c37d19a_1775805888.301788.png",
+  "pure-storage": "https://assets.leetcode.com/users/images/21d5b0cf-7b47-4961-804d-dfc40d69b109_1720147725.6489987.jpeg",
+  "affirm": "https://assets.leetcode.com/users/images/736a843a-af9a-4ba0-9719-71b09104daca_1720147975.0454402.jpeg",
+  "samsung": "https://assets.leetcode.com/users/images/118b4f4d-7b4d-4dc2-a3c2-00f93bce4121_1775806524.4366963.png",
+  "arista-networks": "https://assets.leetcode.com/users/images/5173ec0a-49ca-43ef-bc60-14db98c8ed1a_1720148165.8315084.jpeg",
+  "coupang": "https://assets.leetcode.com/static_assets/company/Coupang_.png",
+  "phonepe": "https://assets.leetcode.com/users/images/14e48faf-cb3a-4b79-9a1a-cf560a87da18_1775805980.6244488.png"
  },
  "unplaced": [
   "https://assets.leetcode.com/users/images/e74eb46c-180a-47db-9f57-5be3b49d5e7b_1775799401.86347.jpeg",
@@ -59,6 +80,8 @@
   "https://assets.leetcode.com/users/images/1dd3f491-6968-4788-b8fb-de2c87a2dc3f_1775803108.1264217.png",
   "https://assets.leetcode.com/users/images/4097792b-c2d1-4e3d-abd7-4077f6941460_1775803612.5826488.jpeg",
   "https://assets.leetcode.com/users/images/ac5aeb89-f9f3-4bfe-9b0e-9d5ec963d3cb_1775805243.7954042.png",
-  "https://assets.leetcode.com/users/images/44dd8d1e-482b-4ff1-951d-25e01206c1dc_1775800776.903906.png"
+  "https://assets.leetcode.com/users/images/44dd8d1e-482b-4ff1-951d-25e01206c1dc_1775800776.903906.png",
+  "https://assets.leetcode.com/users/images/25a15cfd-af9b-4a8b-8210-e0632c7a774f_1775809356.0794532.png",
+  "https://assets.leetcode.com/users/images/649b3562-b3e8-4f9a-8550-966b69a8d260_1775804139.0521786.png"
  ]
 }
