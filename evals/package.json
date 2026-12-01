@@ -1,0 +1,14 @@
+{
+  "name": "leetcode-capture-evals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Prompt evals for the Tutor and Interviewer prompts, run with Promptfoo.",
+  "scripts": {
+    "eval": "promptfoo eval -c promptfooconfig.mjs",
+    "view": "promptfoo view"
+  },
+  "devDependencies": {
+    "promptfoo": "^0.126.0"
+  }
+}
