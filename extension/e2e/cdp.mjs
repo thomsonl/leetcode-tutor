@@ -174,15 +174,18 @@ class Page {
 // `env` is added to the browser's environment (a Native Messaging host it
 // starts inherits it), and `setupProfile(dir)` runs on the fresh profile
 // folder before the browser starts. `args` are extra command-line switches.
-export async function launch({ extensionDir = null, port = 9300 + Math.floor(Math.random() * 600), env = {}, setupProfile = null, args = [] } = {}) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-e2e-profile-'));
+// `headless: false` opens a visible window (the demo script), and `profileDir`
+// reuses a folder that outlives the browser (so a sign-in is kept) instead of
+// a fresh temporary one that close() deletes.
+export async function launch({ extensionDir = null, port = 9300 + Math.floor(Math.random() * 600), env = {}, setupProfile = null, args = [], headless = true, profileDir = null } = {}) {
+  const profile = profileDir || fs.mkdtempSync(path.join(os.tmpdir(), 'lc-e2e-profile-'));
+  if (profileDir) fs.mkdirSync(profileDir, { recursive: true });
   if (setupProfile) setupProfile(profile);
   const child = spawn(
     findChromium(),
     [
-      '--headless=new',
+      ...(headless ? ['--headless=new', '--disable-gpu'] : []),
       '--no-sandbox',
-      '--disable-gpu',
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profile}`,
       ...(extensionDir ? [`--load-extension=${extensionDir}`, `--disable-extensions-except=${extensionDir}`] : []),
@@ -349,7 +352,7 @@ export async function launch({ extensionDir = null, port = 9300 + Math.floor(Mat
       for (const p of pages) p.close();
       process.removeListener('exit', reap);
       const exited = new Promise((resolve) => (child.exitCode !== null || child.signalCode !== null ? resolve() : child.once('exit', resolve)));
-      if (keepProfile) {
+      if (keepProfile || profileDir) {
         // The profile is reused, so the browser must flush its storage (a
         // SIGKILL can drop the newest extension storage writes); kill hard
         // only if it does not leave in time.
