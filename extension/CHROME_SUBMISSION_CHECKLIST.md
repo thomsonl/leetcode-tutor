@@ -48,7 +48,7 @@ This release is a tutor:
 
 `extension/icons/icon-128.png` (in the zip) is a valid 128x128 RGBA PNG, full bleed, used by Chrome itself; the padded copy is only for the listing.
 Both come from `design/icon.svg`; the 16x16 toolbar size comes from `design/icon-small.svg` (heavier lines and larger dots, which the full design loses at 16 pixels).
-The store's guidelines ask promo tiles to avoid text; the tile carries only the name and a short tagline.
+The store's guidelines ask promo tiles to avoid text; the tile carries only the name and four short feature labels (Tutor, Mock Interview, Track Progress, Company Lists), on charcoal with the logo mark and orange dividers.
 
 ## Screenshots and captions
 
