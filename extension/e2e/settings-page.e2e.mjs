@@ -242,7 +242,7 @@ await scenario('typing an API key tests and saves it, sends only the chosen prov
   const secret = 'sk-ant-TYPED-SECRET-1234567890';
   // A setup that already runs through the helper stays on it; a change saves the form.
   await leave(page, '#autoClearContext');
-  await page.waitFor(`/Enter the Anthropic API key/.test(document.getElementById('save-result').textContent)`, { what: 'the note that the key is missing' });
+  await page.waitFor(`/Enter the Claude API key/.test(document.getElementById('save-result').textContent)`, { what: 'the note that the key is missing' });
   assert.equal(savedCalls(page, 'save'), 0, 'nothing is saved before the key is there');
   await page.type('#anthropic-apiKey', secret);
   assert.equal(await page.eval(`document.getElementById('anthropic-apiKey').type`), 'password');
@@ -254,8 +254,8 @@ await scenario('typing an API key tests and saves it, sends only the chosen prov
   assert.deepEqual(Object.keys(tested.providers), ['anthropic'], 'only the selected provider is sent');
   await leave(page, '#anthropic-apiKey');
   await page.waitFor(SAVED, { what: 'save confirmation' });
-  assert.match(await text(page, '#save-result'), /Anthropic API key/);
-  assert.match(await text(page, '#connection-text'), /Tutor running: Anthropic API key/);
+  assert.match(await text(page, '#save-result'), /Claude API key/);
+  assert.match(await text(page, '#connection-text'), /Tutor running: Claude API key/);
   // After saving, the page knows a key exists but is never given it.
   assert.match(await text(page, '#anthropic-apiKey') + (await page.eval(`document.getElementById('providers').textContent`)), /A key is saved/);
   assert.equal(await page.eval(`document.documentElement.outerHTML.includes(${JSON.stringify(secret)})`), false, 'the key is not in the page');
@@ -540,14 +540,29 @@ function stubServer({ status = 200 } = {}) {
   model.server.close();
 }
 
-await scenario('browser runtime: an Anthropic key is saved in extension storage only, and never shown back', null, async (page) => {
+await scenario('browser runtime, first run: choosing Anthropic in the add form shows its model dropdown and key field, and a typed key saves that model', null, async (page) => {
+  await page.eval(`(() => { if (!document.getElementById('add-provider')) document.getElementById('add-toggle').click(); })()`);
+  await page.waitFor(`document.getElementById('add-provider')`, { what: 'the add form' });
+  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'anthropic'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.waitFor(`document.getElementById('anthropic-apiKey')`, { what: 'the Claude key field' });
+  assert.deepEqual(await page.eval(`({ url: Boolean(document.getElementById('local-baseUrl')), ctx: Boolean(document.getElementById('local-contextTokens')), ollama: /OLLAMA_ORIGINS/.test(document.getElementById('providers').textContent) })`), { url: false, ctx: false, ollama: false }, 'no local server fields');
+  const options = await page.eval(`(() => { const m = document.getElementById('add-model'); return m.tagName + ':' + [...m.options].map((o) => o.value).join(','); })()`);
+  assert.match(options, /^SELECT:claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5,claude-fable-5-2,/, options);
+  await page.eval(`(() => { const m = document.getElementById('add-model'); m.value = 'claude-sonnet-5-5'; m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.type('#anthropic-apiKey', 'sk-ant-FIRST-RUN-KEY-123456');
+  await leave(page, '#anthropic-apiKey');
+  await page.waitFor(SAVED, { what: 'the save' });
+  assert.match(await text(page, '#save-result'), /Claude API key, claude-sonnet-5-5/);
+});
+
+await scenario('browser runtime: a Claude key is saved in extension storage only, and never shown back', null, async (page) => {
   const secret = 'sk-ant-BROWSER-SECRET-0987654321';
   await useProvider(page, 'anthropic');
   assert.equal(await page.eval(`document.getElementById('helper-card').hidden`), false, 'the Helper card is always there');
   await page.type('#anthropic-apiKey', secret);
   await leave(page, '#anthropic-apiKey');
   await page.waitFor(SAVED, { what: 'the save' });
-  assert.match(await text(page, '#save-result'), /Anthropic API key, claude-opus-5-5/);
+  assert.match(await text(page, '#save-result'), /Claude API key, claude-opus-5-5/);
   assert.match(await text(page, '#providers'), /A key is saved/);
   assert.equal(await page.eval(`document.documentElement.outerHTML.includes(${JSON.stringify(secret)})`), false, 'the key is not in the page');
   const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
@@ -655,7 +670,7 @@ const focusedId = (page) => page.eval(`document.activeElement ? document.activeE
     assert.deepEqual(rows.map((r) => r.name), ['qwen3:8b', 'Gemma', 'claude-opus-5-5']);
     assert.equal(rows[1].meta, 'Local model · gemma4:26b');
     // The Anthropic model has no key yet, so it is not saved: the page says what is missing.
-    await page.waitFor(`/Enter the Anthropic API key/.test(document.getElementById('save-result').textContent)`, { what: 'the note that the key is missing' });
+    await page.waitFor(`/Enter the Claude API key/.test(document.getElementById('save-result').textContent)`, { what: 'the note that the key is missing' });
     assert.equal((await browser.serviceWorkerEval(`chrome.storage.local.get(null)`)).tutorSettings.profiles.length, 2, 'and the saved list is unchanged');
     // Removing it takes the default back to the row that took its place, which saves.
     await page.click(`#profile-${rows[2].id}-remove`);

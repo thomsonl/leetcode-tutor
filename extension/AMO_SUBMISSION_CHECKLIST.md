@@ -26,7 +26,7 @@ The description pasted from there states that the project is independent and not
 **Summary (max 250 characters):**
 
 ```
-A LeetCode tutor that coaches you on your Run and Submit attempts, using a local model, your own OpenAI or Anthropic API key, or your Claude or ChatGPT subscription. Your code goes only to the provider you choose.
+A LeetCode tutor that coaches you on your Run and Submit attempts, using a local model, your own OpenAI or Claude API key, or your Claude or ChatGPT subscription. Your code goes only to the provider you choose.
 ```
 
 **Description:** paste the Description block from `CHROME_SUBMISSION_CHECKLIST.md`.
@@ -57,7 +57,7 @@ No build step: every file in the package is hand-written source, with no bundler
 What it does: adds a Tutor tab to leetcode.com/problems/* pages. When the user clicks Run or Submit or types to the tutor, it reads the problem text and the editor code and sends them only to the AI provider the user picked in Settings.
 
 Permissions:
-- storage: the user's settings and, optionally, their own OpenAI or Anthropic API key, kept in local extension storage.
+- storage: the user's settings and, optionally, their own OpenAI or Claude API key, kept in local extension storage.
 - host http://localhost:8135/*: a relay on the user's own computer, used only by the optional helper runtime.
 - optional host permissions http://*/* and https://*/*: never granted at install. On Save in Settings the extension requests exactly one origin: the user's local model server, the OpenAI API (or a custom OpenAI-compatible address) or api.anthropic.com. The pattern is broad only because the model server's address is whatever the user types.
 - optional nativeMessaging: requested only when the user picks a Claude or ChatGPT subscription and presses "Allow starting the helper". It talks to the native host dev.thomsonklee.leetcode_capture.

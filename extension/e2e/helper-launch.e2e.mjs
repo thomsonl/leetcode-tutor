@@ -339,8 +339,8 @@ try {
     // provider runs in the browser; with no key typed the choice stays in the
     // form unsaved (a saved one would end the helper's work at once). (A local
     // model is not used for this: with the helper installed it runs through it.)
-    await pickModel(options, 'anthropic', 'Anthropic API key');
-    await options.waitFor(`/Enter the Anthropic API key/.test(document.getElementById('save-result').textContent)`, { what: 'the note that the key is missing', timeout: 10000 });
+    await pickModel(options, 'anthropic', 'Claude API key');
+    await options.waitFor(`/Enter the Claude API key/.test(document.getElementById('save-result').textContent)`, { what: 'the note that the key is missing', timeout: 10000 });
     await sleep(3000);
     const view = await options.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`);
     check(view.tabs === 0 && view.state === 'running', `right after closing: ${JSON.stringify(view)}`);
@@ -406,7 +406,7 @@ try {
 
   await scenario('switching to a model that runs in the browser lets the helper stop', async () => {
     const pids = await helperPids(second);
-    await pickModel(second, 'anthropic', 'Anthropic API key');
+    await pickModel(second, 'anthropic', 'Claude API key');
     await second.type('#anthropic-apiKey', 'sk-ant-test-key-0000');
     await second.eval(`document.getElementById('anthropic-apiKey').dispatchEvent(new Event('change', { bubbles: true }))`);
     const deadline = Date.now() + 40000;

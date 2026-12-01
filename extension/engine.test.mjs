@@ -394,7 +394,7 @@ test('settings from before profiles become one active profile, and the port list
   const after = port.received.filter((m) => m.type === 'profiles').pop();
   assert.deepEqual(after.profiles.map((p) => p.name), ['model-a', 'Gemma', 'claude-opus-5-5', 'claude-haiku-5-5']);
   assert.deepEqual(after.profiles.map((p) => p.runtime), ['extension', 'extension', 'extension', 'helper']);
-  // The Anthropic key exists, so that entry is available; nothing secret goes out.
+  // The Claude key exists, so that entry is available; nothing secret goes out.
   assert.equal(after.profiles[2].available, true);
   assert.equal(JSON.stringify(port.received).includes('hidden-key'), false);
   assert.equal(storage.data[SETTINGS_KEY].version, 2);

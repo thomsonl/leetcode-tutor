@@ -450,7 +450,7 @@ function makeBackend(config) {
   const systemMessage = systemMessageFor(config.mode, config.prompts);
   if (provider === 'claude') return new ClaudeBackend({ model: config.model, systemPrompt: systemMessage });
   if (provider === 'anthropic') {
-    if (!config.apiKey) throw new Error('Anthropic API key needs an API key (or ANTHROPIC_API_KEY)');
+    if (!config.apiKey) throw new Error('Claude API key needs an API key (or ANTHROPIC_API_KEY)');
     return new ClaudeBackend({ model: config.model, apiKey: config.apiKey, systemPrompt: systemMessage });
   }
   if (provider === 'local' || provider === 'openai') {

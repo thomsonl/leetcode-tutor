@@ -74,7 +74,7 @@ function check(condition, message) {
 const PROFILES = [
   { id: 'gpt', name: 'gpt-oss:20b', provider: 'local', providerLabel: 'Local model', model: 'gpt-oss:20b', runtime: 'extension', available: true, reason: null },
   { id: 'gemma', name: 'Gemma', provider: 'local', providerLabel: 'Local model', model: 'gemma4:26b', runtime: 'extension', available: true, reason: null },
-  { id: 'opus', name: 'claude-opus-5-5', provider: 'anthropic', providerLabel: 'Anthropic API key', model: 'claude-opus-5-5', runtime: 'extension', available: false, reason: 'No API key saved' },
+  { id: 'opus', name: 'claude-opus-5-5', provider: 'anthropic', providerLabel: 'Claude API key', model: 'claude-opus-5-5', runtime: 'extension', available: false, reason: 'No API key saved' },
   { id: 'haiku', name: 'Haiku, the quick one with a long name', provider: 'claude', providerLabel: 'Claude subscription', model: 'claude-haiku-5-5', runtime: 'helper', available: true, reason: null },
 ];
 

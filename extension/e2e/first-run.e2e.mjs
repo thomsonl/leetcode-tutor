@@ -321,7 +321,7 @@ try {
     check(providers[providers.length - 1] === 'Local model', `Local model is last: ${JSON.stringify(providers)}`);
   });
 
-  await scenario('an invalid Anthropic key: the provider\'s own reason', async () => {
+  await scenario('an invalid Claude key: the provider\'s own reason', async () => {
     // api.anthropic.com is answered inside the worker by CDP Fetch.
     const sw = (await browser2.listTargets()).find((t) => t.type === 'service_worker' && t.url.includes(browser2.extensionId));
     const ws = new WebSocket(sw.webSocketDebuggerUrl);
@@ -348,7 +348,7 @@ try {
         await options.type('#anthropic-apiKey', 'sk-ant-bad');
       });
       check(seen.length > 0, 'nothing reached api.anthropic.com');
-      check(r.kind === 'error' && r.text === 'The Anthropic API key was refused (401). Check the key in the options page.', JSON.stringify(r));
+      check(r.kind === 'error' && r.text === 'The Claude API key was refused (401). Check the key in the options page.', JSON.stringify(r));
       await options.screenshot(path.join(shots, 'anthropic-bad-key-dark.png'), { width: 1280, height: 900 });
     } finally {
       ws.close();

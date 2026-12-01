@@ -61,9 +61,9 @@ function anthropicError(status, statusText, bodyText) {
   } catch {
     // keep the raw text
   }
-  if (status === 401) return new Error('the Anthropic API key was refused (401). Check the key in the options page.');
-  if (status === 429) return new Error(`the Anthropic API is rate limiting this key (429): ${detail}`);
-  return new Error(`Anthropic API request failed: ${status} ${statusText} ${detail}`.trim());
+  if (status === 401) return new Error('the Claude API key was refused (401). Check the key in the options page.');
+  if (status === 429) return new Error(`the Claude API is rate limiting this key (429): ${detail}`);
+  return new Error(`Claude API request failed: ${status} ${statusText} ${detail}`.trim());
 }
 
 export class AnthropicBackend extends LocalBackend {
@@ -76,7 +76,7 @@ export class AnthropicBackend extends LocalBackend {
     maxTokens = ANTHROPIC_MAX_TOKENS,
     systemMessage = systemMessageFor(),
   }) {
-    if (!apiKey) throw new Error('the Anthropic provider needs an API key');
+    if (!apiKey) throw new Error('the Claude API provider needs an API key');
     super({
       baseUrl,
       model: model || DEFAULT_ANTHROPIC_MODEL,
@@ -88,7 +88,7 @@ export class AnthropicBackend extends LocalBackend {
       // Nothing to probe: the window is known and the API never silently
       // truncates (an over-long request is refused instead).
       probe: async () => null,
-      windowSetting: 'the Anthropic provider',
+      windowSetting: 'the Claude API provider',
       systemMessage,
     });
     this.maxTokens = maxTokens;
@@ -158,7 +158,7 @@ export class AnthropicBackend extends LocalBackend {
         } else if (event?.type === 'message_delta' && event.delta?.stop_reason) {
           stopReason = event.delta.stop_reason;
         } else if (event?.type === 'error') {
-          throw new Error(`Anthropic API error: ${event.error?.message || event.error?.type || 'unknown error'}`);
+          throw new Error(`Claude API error: ${event.error?.message || event.error?.type || 'unknown error'}`);
         }
       }
     }

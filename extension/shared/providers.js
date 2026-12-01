@@ -26,8 +26,8 @@ export const PROVIDERS = {
     runtimes: ['helper'],
   },
   anthropic: {
-    label: 'Anthropic API key',
-    hint: 'Pay-as-you-go with a key from console.anthropic.com.',
+    label: 'Claude API key',
+    hint: 'Pay-as-you-go with a key from platform.claude.com.',
     fields: ['apiKey', 'model'],
     requires: ['apiKey'],
     runtimes: ['extension', 'helper'],

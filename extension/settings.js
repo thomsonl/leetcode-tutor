@@ -855,6 +855,14 @@
     ["opus", "Opus"],
     ["haiku", "Haiku"],
   ];
+  // The Anthropic API takes an exact model name. These are what it offers by default; the first is the default
+  // the worker uses, and "Other" types any other name.
+  const ANTHROPIC_PRESETS = [
+    ["claude-opus-5-5", "claude-opus-5-5"],
+    ["claude-sonnet-5-5", "claude-sonnet-5-5"],
+    ["claude-haiku-5-5", "claude-haiku-5-5"],
+    ["claude-fable-5-2", "claude-fable-5-2"],
+  ];
   // Only shown until a live list is read (no key yet, no helper, offline).
   const FALLBACK_TIERS = ["sol", "astra", "terra", "luna"];
   const liveTiers = {}; // provider -> the tiers its live model list has
@@ -882,6 +890,7 @@
   // What a provider's model dropdown offers right now.
   function presetsFor(provider) {
     if (provider === "claude") return CLAUDE_PRESETS;
+    if (provider === "anthropic") return ANTHROPIC_PRESETS;
     if (provider !== "chatgpt" && provider !== "openai") return null;
     // Both name their models the same way, so either's list tells the tiers.
     const tiers = liveTiers[provider] || liveTiers.chatgpt || liveTiers.openai || FALLBACK_TIERS;
@@ -1155,7 +1164,7 @@
 
   function showResult(id, kind, text) {
     const el = $(id);
-    // Backends word their errors as clauses ("the Anthropic API key was
+    // Backends word their errors as clauses ("the Claude API key was
     // refused ..."), so a message shown on its own starts with a capital.
     el.textContent = kind === "error" && text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
     if (kind) el.setAttribute("data-kind", kind);
@@ -1499,9 +1508,13 @@
       onchange: () => {
         addProvider = select.value;
         typeModelByHand.add = false;
-        // With no model saved yet, the card below follows this choice (see cardProviderNow).
-        if (draftProfiles.length === 0) render();
-        else renderAddRow();
+        // With no model saved yet, the card below follows this choice: an API key or local model that runs in the
+        // browser becomes the selected provider, so its own fields show and what is typed there is saved as the
+        // first model (a subscription only hides the local fields, see cardProviderNow).
+        if (draftProfiles.length === 0) {
+          if (runtimeOf(addProvider) === "extension") selected = addProvider;
+          render();
+        } else renderAddRow();
       },
     });
     for (const id of ORDER) if (catalog[id]) select.appendChild(h("option", { value: id, text: catalog[id].label, selected: id === addProvider }));
@@ -2181,6 +2194,15 @@
     render();
   }
 
+  // On a first run, the add form is where the model is chosen, and a key typed in the card below saves it as the
+  // first model with that choice.
+  for (const type of ["change", "input"]) {
+    $("add-profile").addEventListener(type, (e) => {
+      if (e.target.id !== "add-model" || draftProfiles.length !== 0) return;
+      if (type === "change" && e.target.value === OTHER) return;
+      formModel[addProvider] = e.target.value.trim() || null;
+    });
+  }
   // What the default model's card shows is what Save makes the default.
   $("providers").addEventListener("change", (e) => {
     const m = /^([a-z]+)-model$/.exec(e.target.id || "");
