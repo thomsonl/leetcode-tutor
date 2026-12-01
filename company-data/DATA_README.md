@@ -4,7 +4,6 @@ A daily snapshot of which LeetCode problems are asked at which companies, used b
 It is rebuilt once a day by `.github/workflows/company-data.yml` on the default branch.
 Do not edit these files by hand, the next run replaces them.
 
-The data comes from [leetbot.org](https://leetbot.org/), published with the permission of its operator.
 Frequency is a percentage relative to the company's most asked problem.
 
 Files:

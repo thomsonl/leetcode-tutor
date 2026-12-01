@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // company-data/build.mjs - builds the daily snapshot of company problem lists.
 //
-// Reads leetbot.org's public API (once a day, one request per company with
+// Reads a public company-list API (once a day, one request per company with
 // data) and writes small static JSON files the extension fetches, so users
-// never call leetbot.org themselves and the lists update without a release.
+// never call that API themselves and the lists update without a release.
 //
 //   node company-data/build.mjs --out DIR [--timeframes all,six-months] [--delay 300] [--limit N] [--base URL]
 //
 // Output in DIR (schema 1, see extension/shared/company-data.js):
-//   index.json        { schema, source, generatedAt, companies: [{ slug, name, count }] }
+//   index.json        { schema, generatedAt, companies: [{ slug, name, count }] }
 //   <slug>.json       { schema, slug, name, timeframes: { all: [[id, slug, title, "E|M|H", frequency], ...] } }
 //
 // Company files carry no timestamp, and index.json keeps its old generatedAt
@@ -16,7 +16,7 @@
 // A run that fails too often writes nothing at all, never a partial snapshot.
 //
 // Be gentle with the source: it is one person's service. The default delay
-// between requests is 300 ms. Ask its operator before turning on the schedule.
+// between requests is 300 ms.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -89,7 +89,7 @@ export async function build(opts, { fetchImpl = fetch, log = () => {}, previousI
   }
   if (failures > wanted.length * 0.05) throw new Error(`${failures} of ${wanted.length} companies failed, writing nothing`);
   companies.sort((a, b) => a.slug.localeCompare(b.slug));
-  const body = { schema: SCHEMA, source: 'leetbot.org', companies };
+  const body = { schema: SCHEMA, companies };
   files.set('index.json', { ...body, generatedAt: new Date().toISOString() });
   // Nothing changed since the last snapshot: keep its timestamp so git sees no diff.
   if (previousIndex && JSON.stringify({ ...previousIndex, generatedAt: undefined }) === JSON.stringify({ ...body, generatedAt: undefined })) {

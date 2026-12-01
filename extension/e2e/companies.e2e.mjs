@@ -23,7 +23,7 @@ const shots = process.env.LC_E2E_SHOTS || '/tmp/lc-companies-shots';
 fs.mkdirSync(shots, { recursive: true });
 
 const row = (id, slug, title, d, f) => [id, slug, title, d, f];
-const INDEX = { schema: 1, source: 'leetbot.org', generatedAt: '2026-12-01T00:00:00Z', companies: [
+const INDEX = { schema: 1, generatedAt: '2026-12-01T00:00:00Z', companies: [
   { slug: 'google', name: 'Google', count: 6 }, { slug: 'facebook', name: 'Facebook', count: 3 }, { slug: 'amazon', name: 'Amazon', count: 2 },
   { slug: 'goldman-sachs', name: 'Goldman Sachs', count: 2 }, { slug: 'zebra', name: 'Zebra', count: 1 },
 ] };
@@ -141,7 +141,7 @@ try {
 
   await scenario('the first view holds only what fits on one screen, with no scrolling, and follows the window size', async () => {
     await browser.serviceWorkerEval(`chrome.storage.local.remove('companyDataCache')`);
-    bigIndex = { schema: 1, source: 'leetbot.org', generatedAt: null, companies: Array.from({ length: 150 }, (_, i) => ({ slug: `co-${i}`, name: `Company ${i}`, count: 150 - i })) };
+    bigIndex = { schema: 1, generatedAt: null, companies: Array.from({ length: 150 }, (_, i) => ({ slug: `co-${i}`, name: `Company ${i}`, count: 150 - i })) };
     const page = await open('#companies');
     await page.waitFor(`document.querySelectorAll('.company').length > 0`, { what: 'the grid' });
     const metrics = () => page.eval(`({ n: document.querySelectorAll('.company').length, scroll: document.scrollingElement.scrollHeight - window.innerHeight })`);

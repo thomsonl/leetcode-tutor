@@ -370,7 +370,6 @@ body[data-tab="companies"] #connection { display: none; }
 .company-tile.small img { width: 22px; height: 22px; }
 .company-tile.small.official img { width: 40px; height: 40px; }
 .company-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; }
-.companies-credit { margin-top: 20px; }
 
 .company-head { display: flex; align-items: center; gap: 16px; margin: 0 0 16px; }
 .company-title { margin: 0; font-size: 20px; line-height: 26px; }

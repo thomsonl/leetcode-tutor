@@ -1,7 +1,6 @@
 # Builds the daily company problem list snapshot and publishes it to the
 # `company-data` branch, which the extension reads. Data only, never code.
-# The source is leetbot.org, used with its operator's permission, so the build
-# fetches one company at a time, slowly (company-data/build.mjs).
+# The build fetches one company at a time, slowly (company-data/build.mjs).
 name: Company data
 
 on:

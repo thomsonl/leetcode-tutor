@@ -64,7 +64,6 @@ When you open a company list, the extension downloads a public data file from `r
 The request names only the file for the company you opened (for example `google.json`) and carries none of your code, messages or solved problems; GitHub sees your IP address and that file name, as it would for any public web page.
 The browser asks your permission before the extension may make that request.
 The data is only read as a list of problems and is never run as code.
-The lists are built from data published by leetbot.org, with the permission of its operator.
 
 ## API keys
 

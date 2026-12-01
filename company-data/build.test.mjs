@@ -38,7 +38,6 @@ test('build writes an index and one file per company with data, skipping bad slu
   assert.deepEqual([...files.keys()].sort(), ['acme.json', 'google.json', 'index.json']);
   assert.deepEqual(files.get('google.json').timeframes.all[1], [2, 'add-two-numbers', 'ADD-TWO-NUMBERS', 'M', 77.3]);
   assert.deepEqual(files.get('index.json').companies.map((c) => [c.slug, c.count]), [['acme', 1], ['google', 2]]);
-  assert.equal(files.get('index.json').source, 'leetbot.org');
 });
 
 test('build keeps the old timestamp when nothing changed', async () => {

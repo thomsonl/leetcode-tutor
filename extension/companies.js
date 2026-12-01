@@ -24,7 +24,7 @@ export const LAST_COMPANY_KEY = 'lastCompany';
 const api = typeof browser !== 'undefined' ? browser : chrome;
 
 // The grid before anything is typed: well known companies, in this order,
-// when the snapshot has them (leetbot calls Meta "facebook").
+// when the snapshot has them (the data calls Meta "facebook").
 export const FEATURED = [
   'google', 'facebook', 'amazon', 'apple', 'microsoft', 'netflix', 'bloomberg', 'uber',
   'adobe', 'oracle', 'linkedin', 'tiktok', 'airbnb', 'salesforce', 'goldman-sachs', 'nvidia',
@@ -157,10 +157,6 @@ function message(text, { error = false, retry = null } = {}) {
   );
 }
 
-function credit() {
-  return h('p', { class: 'help companies-credit' }, 'Company data from ', h('a', { href: 'https://leetbot.org/', target: '_blank', rel: 'noopener noreferrer', text: 'leetbot.org' }), ', updated daily.');
-}
-
 // ---- the grid of companies ----------------------------------------------------
 
 function gridView() {
@@ -175,7 +171,7 @@ function gridView() {
     search.setSelectionRange(caret, caret);
   });
   const box = h('div', { class: 'company-grid-box' });
-  wrap.append(search, box, credit());
+  wrap.append(search, box);
   drawGrid(box);
   return wrap;
 }
@@ -272,7 +268,6 @@ function listView() {
   const rows = sortProblems(timeframe, state.sort.key, state.sort.dir).map((p) => problemRow(p));
   wrap.append(head, sortBar, h('ul', { class: 'problem-list' }, ...rows));
   if (company.stale) wrap.append(h('p', { class: 'help', text: `Could not refresh, showing the copy saved on ${when(company.fetchedAt)}.` }));
-  wrap.append(credit());
   return wrap;
 }
 

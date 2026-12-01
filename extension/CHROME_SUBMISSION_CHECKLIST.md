@@ -236,13 +236,11 @@ The rendered page https://github.com/thomsonl/leetcode-capture/blob/main/extensi
   Only the store-facing name changes: the repository, the npm package `leetcode-capture-helper`, the native messaging host `dev.thomsonklee.leetcode_capture`, the Firefox add-on id, storage keys and file names keep `leetcode-capture`.
   The e2e harness (`cdp.mjs`) finds the extension by the name in the loaded `manifest.json`, so a rename needs no harness change.
   The icon is a binary search tree in orange on charcoal; the orange (`#ffa116`) is LeetCode's brand orange, which is the part most likely to draw a comment.
-- **Company logos.** The Companies tab shows each company's logo on its tile, all bundled as files so nothing loads from the internet.
-  In order of preference: the icon LeetCode uses for the company (38 companies, `extension/company-icons/leetcode/`, addresses and the permission note in `NOTICE.md` and `sources.json`), the icon the company's own site serves at a size that never needs enlarging (`company-icons/official/`), a Simple Icons logo (CC0 code, recoloured to white on the brand color, `company-icons/NOTICE.md`), and finally letters.
-  The project owner reports that LeetCode confirmed using its company images does not go against its terms of service; keep that confirmation with the project records.
+- **Company logos.** The Companies tab shows each company's logo on its tile, all bundled as files so nothing loads from the internet (`extension/company-icons/`).
   Each logo is its owner's trademark, used only to name that company's problem list, and the listing already says the project is not affiliated with LeetCode or any company.
-  Several brands' own guidelines say logos may not be used without a license (Microsoft, Oracle and Adobe state this), and the recoloured ones may break "do not alter" rules.
+  Several brands' own guidelines say logos may not be used without a license (Microsoft, Oracle and Adobe state this), and recoloured ones may break "do not alter" rules.
   That is a policy and store-review risk, not a certainty of a problem.
-  If a reviewer objects, delete the logo folders (`company-icons/`) and set the maps in `shared/company-*-icons.js` and `shared/company-icon-map.js` to empty, and the tiles fall back to letters.
+  If a reviewer objects, delete `extension/company-icons/` and set the maps in `shared/company-*-icons.js` and `shared/company-icon-map.js` to empty, and the tiles fall back to letters.
 - **Web history.** Left unchecked: the extension stores problem slugs with the time they were solved, not pages visited.
   Check it too if you prefer to disclose more than strictly needed.
 - **Plain HTTP to a local server.** The secure-transmission rule exempts user-specified servers and native programs on the same computer, which covers the local model server and the helper's relay.

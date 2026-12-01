@@ -4,7 +4,7 @@
 //
 //   node company-data/fetch-icons.mjs --companies=FILE --out=DIR --cache=FILE [--limit=N] [--only=a,b] [--concurrency=4]
 //
-// FILE is leetbot's /api/companies answer. For each company with problems:
+// FILE is the company list (/api/companies) answer. For each company with problems:
 //   1. its website comes from Wikidata (official website, P856), checked
 //      against the page itself (the page title or site name must carry the
 //      company's name, so a wrong match is dropped, never used);
@@ -19,7 +19,7 @@
 // Results are cached (resumable). Companies with no good icon are simply left
 // out and keep their other logo or the letter tile.
 //
-// Writes DIR/<slug>.png, DIR/SOURCES.md and extension/shared/company-official-icons.js.
+// Writes DIR/<slug>.png and extension/shared/company-official-icons.js.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -363,16 +363,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 // Company slug -> how its icon (company-icons/official/<slug>.png) is shown:
 // 'full' is an opaque square, 'free' keeps its own shape. These win over company-icon-map.js.
 export const OFFICIAL_ICONS = ${JSON.stringify(map)};
-`);
-  if (!args.only && !args.limit) fs.writeFileSync(path.join(args.out, 'SOURCES.md'), `# Company icons
-
-Each icon is the one the company's own website serves (its apple-touch, linked or web-manifest icon), found through the company's Wikidata website and checked against the page.
-Vector icons are drawn at their natural size and bitmaps are never enlarged: the smallest accepted bitmap is ${MIN_BITMAP} px.
-They are trademarks of their owners, shown only to name that company's problem list.
-MyLeet is not affiliated with, endorsed by or sponsored by any of these companies.
-Regenerate with \`node company-data/fetch-icons.mjs\`.
-
-${ok.map((c) => `- ${c.slug}: ${c.source} (${c.native})`).join('\n')}
 `);
   const failed = Object.values(cache).filter((c) => c.status !== 'ok').length;
   console.log(`finished: ${ok.length} icons, ${failed} companies without one`);
