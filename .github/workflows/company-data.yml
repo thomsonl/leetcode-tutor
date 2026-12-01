@@ -1,0 +1,52 @@
+# Builds the daily company problem list snapshot and publishes it to the
+# `company-data` branch, which the extension reads. Data only, never code.
+# The source is leetbot.org, used with its operator's permission, so the build
+# fetches one company at a time, slowly (company-data/build.mjs).
+name: Company data
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: company-data
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check out the data branch (or start it)
+        run: |
+          git fetch origin company-data || true
+          if git rev-parse --verify origin/company-data >/dev/null 2>&1; then
+            git worktree add out origin/company-data
+            git -C out checkout -B company-data origin/company-data
+          else
+            git worktree add --orphan -b company-data out
+          fi
+      - name: Build the snapshot
+        run: node company-data/build.mjs --out out
+      - name: Credit the source
+        run: cp company-data/DATA_README.md out/README.md
+      - name: Commit and push when something changed
+        working-directory: out
+        run: |
+          git config user.name "company-data bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No change today."
+          else
+            git commit -m "Updated the company lists"
+            git push origin company-data
+          fi

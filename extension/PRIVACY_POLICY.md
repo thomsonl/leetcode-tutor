@@ -51,13 +51,20 @@ A local model server is reached at the address you entered, which is usually pla
 The browser asks your permission before the extension may reach your model server or a provider's API, one address at a time, and before it may start the helper.
 While no provider is chosen yet, the Tutor tab checks whether a tutor you started yourself from a terminal answers at `http://localhost:8135` on your computer; that check sends none of your code or messages.
 The extension sends nothing to the developer.
-There are no analytics, no telemetry, no tracking, no ads and no third-party services beyond the provider you chose.
+There are no analytics, no telemetry, no tracking and no ads, and no third-party service is used beyond the provider you chose and the public company-list address described below.
 All of the extension's code ships in the package; it loads and runs no remote code.
 
 The optional helper is a separate npm package, not part of the extension.
 The first time it runs in each browser session, and otherwise at most once a day while it runs, it asks the public npm registry (`registry.npmjs.org`) for the newest version of that package; the request carries no data of yours.
 Unless you turn it off in Settings, it installs a newer version of the helper from npm at a moment nothing is using it, as the command `npx leetcode-capture-helper@latest update` would.
 Your saved helper settings are kept.
+
+Company problem lists are the one thing the extension downloads other than your model's reply.
+When you open a company list, the extension downloads a public data file from `raw.githubusercontent.com/thomsonl/leetcode-tutor/company-data/`, a branch of the project's public GitHub repository that is rebuilt once a day.
+The request names only the file for the company you opened (for example `google.json`) and carries none of your code, messages or solved problems; GitHub sees your IP address and that file name, as it would for any public web page.
+The browser asks your permission before the extension may make that request.
+The data is only read as a list of problems and is never run as code.
+The lists are built from data published by leetbot.org, with the permission of its operator.
 
 ## API keys
 
@@ -71,6 +78,7 @@ The extension never shows a saved key back on the Settings page or the Tutor tab
 - **Settings and keys**: kept in the browser's local extension storage (and, for the helper, in `~/.config/leetcode-capture/settings.json`) until you remove them.
 - **Solved problems and progress**: which problems you solved (the problem's slug, when, how many accepted submissions, and whether you marked it by hand or it came from LeetCode), the problems you starred and which problem list you chose to work on, kept in the browser's local extension storage until you unmark them or uninstall the extension.
   They are never sent anywhere, including to the tutor.
+- **Company lists**: the last downloaded copy of each company list you opened (up to 20) and of the list of companies, kept in the browser's local extension storage and refreshed after a day.
 - **Layout preferences**: where you moved the Tutor tab in LeetCode's layout (kept in the browser's local extension storage) and how the Progress tab groups a list (kept in the Settings page's local storage).
 - **Tutor conversations**: kept in memory only, per problem, and forgotten when the tutor stops, the browser ends the extension's background worker, or the conversation is reset on a problem switch.
   In the helper runtime, the local relay keeps a short queue of your Run and Submit attempts in `relay-server/data/captures.jsonl`, cleared as the tutor reads it, and the helper writes a log (`helper.log`) in its data folder.

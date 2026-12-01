@@ -1,0 +1,6 @@
+{
+  "name": "company-data",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test build.test.mjs" }
+}
