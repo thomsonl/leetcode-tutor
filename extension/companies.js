@@ -259,7 +259,7 @@ function listView() {
     { class: 'company-head' },
     back,
     companyTile(company.data.slug, name, 'small'),
-    h('div', {}, h('h2', { class: 'company-title', text: name }), h('p', { class: 'help', text: `${timeframe.length} problems, most asked first` }))
+    h('div', {}, h('h2', { class: 'company-title', text: name }), h('p', { class: 'help', text: `${timeframe.length} ${timeframe.length === 1 ? 'problem' : 'problems'}` }))
   );
   const sortBar = h('div', { class: 'sort-bar', role: 'group', 'aria-label': 'Sort problems' });
   for (const [key, label] of [['frequency', 'Frequency'], ['difficulty', 'Difficulty']]) {
