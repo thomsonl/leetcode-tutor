@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Thomson's LeetCode Tutor for Chrome on macOS and Linux:
+# Installs MyLeet for Chrome on macOS and Linux:
 # the extension (from the Chrome Web Store) and the helper for Claude and ChatGPT subscriptions.
 # Usage: sh install.sh
 set -eu

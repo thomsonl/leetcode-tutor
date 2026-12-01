@@ -1,4 +1,4 @@
-# Installs Thomson's LeetCode Tutor for Chrome on Windows:
+# Installs MyLeet for Chrome on Windows:
 # the extension (from the Chrome Web Store) and the helper for Claude and ChatGPT subscriptions.
 # Usage: powershell -ExecutionPolicy Bypass -File install.ps1
 $ErrorActionPreference = "Stop"

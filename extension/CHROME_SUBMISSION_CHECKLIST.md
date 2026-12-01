@@ -66,7 +66,7 @@ If it offers a caption or description field for a screenshot, paste these; other
 
 ## Store listing tab
 
-**Name (24 characters, max 75; it is the manifest `name`):** `Thomson's LeetCode Tutor`
+**Name (6 characters, max 75; it is the manifest `name`):** `MyLeet`
 
 "Name" under "Decisions" at the end records why this wording was chosen.
 
@@ -79,7 +79,7 @@ A tutor for LeetCode problems: hints and Submit reviews from a local model, your
 **Description:**
 
 ```
-Thomson's LeetCode Tutor adds a Tutor tab to each problem page on leetcode.com. It sees your Runs, Submits and the code in your editor, and coaches you with hints and questions instead of handing you the answer. It gives a full solution only when you ask for one.
+MyLeet adds a Tutor tab to each problem page on leetcode.com. It sees your Runs, Submits and the code in your editor, and coaches you with hints and questions instead of handing you the answer. It gives a full solution only when you ask for one.
 
 This is an independent project by one developer. It is not affiliated with or endorsed by LeetCode.
 
@@ -226,14 +226,16 @@ The rendered page https://github.com/thomsonl/leetcode-capture/blob/main/extensi
 
 ## Decisions for you
 
-- **Name (decided: `Thomson's LeetCode Tutor`).** The impersonation policy forbids representing that the product is "authorized by, endorsed by, or produced by" another company, and forbids trademark infringement; it gives no rule on wording.
-  The old name, `LeetCode Capture`, started with the trademark and read most like an official product.
-  The chosen name leads with the developer's name in the possessive, so it reads as one person's tutor that works with LeetCode, not as a LeetCode product.
-  "LeetCode" keeps its official capitalization and is used only to say what the tutor works with.
+- **Name (decided: `MyLeet`, renamed 2026-12-01 from `Thomson's LeetCode Tutor`).** The impersonation policy forbids representing that the product is "authorized by, endorsed by, or produced by" another company, and forbids trademark infringement; it gives no rule on wording.
+  `MyLeet` does not contain "LeetCode" and does not say "official": "Leet" is an ordinary word (leetspeak) and "My" marks it as the user's own tool.
+  It still echoes LeetCode's name, so the listing must keep saying what it is and what it is not.
+  "LeetCode" keeps its official capitalization and is used only to say what the extension works with.
   The description states in its first lines that the project is independent and not affiliated with or endorsed by LeetCode, and the privacy policy says the same.
-  Only the store-facing name changed: the repository, the npm package `leetcode-capture-helper`, the native messaging host `dev.thomsonklee.leetcode_capture`, the Firefox add-on id, storage keys and file names keep `leetcode-capture`.
-  The e2e harness (`cdp.mjs`) finds the extension by the name in the loaded `manifest.json`, so a later rename needs no harness change.
-  The icon's orange (`#ffa116`) is also LeetCode's brand orange.
+  If a reviewer objects, the fallback is a descriptive title such as `MyLeet: Tutor for LeetCode`.
+  Earlier names: `LeetCode Capture` (started with the trademark), then `Thomson's LeetCode Tutor` (led with the developer's name).
+  Only the store-facing name changes: the repository, the npm package `leetcode-capture-helper`, the native messaging host `dev.thomsonklee.leetcode_capture`, the Firefox add-on id, storage keys and file names keep `leetcode-capture`.
+  The e2e harness (`cdp.mjs`) finds the extension by the name in the loaded `manifest.json`, so a rename needs no harness change.
+  The icon is a binary search tree in orange on charcoal; the orange (`#ffa116`) is LeetCode's brand orange, which is the part most likely to draw a comment.
 - **Web history.** Left unchecked: the extension stores problem slugs with the time they were solved, not pages visited.
   Check it too if you prefer to disclose more than strictly needed.
 - **Plain HTTP to a local server.** The secure-transmission rule exempts user-specified servers and native programs on the same computer, which covers the local model server and the helper's relay.

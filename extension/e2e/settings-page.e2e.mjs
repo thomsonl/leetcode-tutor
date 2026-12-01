@@ -190,8 +190,8 @@ const selectedProvider = (page) => page.eval(`(() => { const meta = document.que
 await scenario('first run shows the historic default (Claude subscription) and the running provider', companion(), async (page) => {
   assert.equal(await selectedProvider(page), 'Claude subscription');
   // The page carries the store name (the manifest's), in its heading and tab title.
-  assert.equal(await text(page, 'h1'), "Thomson's LeetCode Tutor");
-  assert.equal(await page.eval('document.title'), "Thomson's LeetCode Tutor settings");
+  assert.equal(await text(page, 'h1'), "MyLeet");
+  assert.equal(await page.eval('document.title'), "MyLeet settings");
   // Nothing is saved anywhere: the companion runs its built-in default, which
   // the form starts on, but the header must not call it a saved choice.
   assert.match(await text(page, '#connection-text'), /^Not saved yet: Claude subscription/);

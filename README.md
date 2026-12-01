@@ -1,6 +1,6 @@
-# Thomson's LeetCode Tutor
+# MyLeet
 
-A browser extension that adds a Tutor tab to LeetCode problems. It gives hints and reviews your Submits, and tracks your progress.
+A browser extension for LeetCode: a Tutor tab that gives hints and reviews your Submits, a mock Interviewer, and progress tracking against the lists people study.
 Independent project, not affiliated with LeetCode.
 
 ## Install

@@ -16,7 +16,7 @@ test('source manifest declares both background keys', () => {
 
 test('the store name is the chosen one and fits both stores', () => {
   // Chrome Web Store allows 75 characters, addons.mozilla.org 50.
-  assert.equal(source.name, "Thomson's LeetCode Tutor");
+  assert.equal(source.name, "MyLeet");
   assert.ok(source.name.length <= 50, source.name);
 });
 
