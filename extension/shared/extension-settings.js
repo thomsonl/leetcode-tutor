@@ -19,7 +19,7 @@
 //
 // Pure JavaScript with no Node API (extension/shared.test.js checks that).
 
-import { PROVIDERS, OLLAMA_BASE_URL, OPENAI_BASE_URL, defaultRuntime } from './providers.js';
+import { PROVIDERS, OLLAMA_BASE_URL, OPENAI_BASE_URL, GEMINI_BASE_URL, XAI_BASE_URL, defaultRuntime } from './providers.js';
 import { LocalBackend } from './local-backend.js';
 import { DEFAULT_PROMPTS, FIXED_RULES, MAX_PROMPT_CHARS, MODES, PromptError, normalizeMode, normalizePrompts, systemMessageFor } from './tutor-prompt.js';
 import { AnthropicBackend, ANTHROPIC_BASE_URL, DEFAULT_ANTHROPIC_MODEL } from './anthropic-backend.js';
@@ -41,7 +41,11 @@ const DEFAULT_FIELDS = {
   local: { baseUrl: OLLAMA_BASE_URL, model: null, contextTokens: DEFAULT_LOCAL_CONTEXT_TOKENS },
   anthropic: { model: null },
   openai: { model: null, baseUrl: OPENAI_BASE_URL },
+  gemini: { model: null, baseUrl: GEMINI_BASE_URL },
+  grok: { model: null, baseUrl: XAI_BASE_URL },
 };
+// Hosted APIs that speak the OpenAI chat shape: one backend, their own address and key.
+const OPENAI_STYLE = new Set(['openai', 'gemini', 'grok']);
 
 export class SettingsError extends Error {
   constructor(message, field) {
@@ -342,7 +346,7 @@ export function missingRequirement(settings, secrets) {
 export function serverUrlFor(settings) {
   const id = settings.provider;
   if (id === 'anthropic') return ANTHROPIC_BASE_URL;
-  if (id === 'local' || id === 'openai') return settings.providers[id].baseUrl || DEFAULT_FIELDS[id].baseUrl;
+  if (id === 'local' || OPENAI_STYLE.has(id)) return settings.providers[id].baseUrl || DEFAULT_FIELDS[id].baseUrl;
   return null;
 }
 
@@ -389,7 +393,7 @@ export function buildBackend(settings, secrets, { probe } = {}) {
   if (id === 'anthropic') {
     return new AnthropicBackend({ apiKey: secrets.anthropic, model: fields.model, maxHistoryTurns, systemMessage });
   }
-  if (id === 'local' || id === 'openai') {
+  if (id === 'local' || OPENAI_STYLE.has(id)) {
     return new LocalBackend({
       baseUrl: fields.baseUrl || DEFAULT_FIELDS[id].baseUrl,
       model: fields.model,
@@ -397,8 +401,8 @@ export function buildBackend(settings, secrets, { probe } = {}) {
       maxHistoryTurns,
       // A hosted OpenAI API always speaks the OpenAI shape; a local server
       // is probed (Ollama gets its native API, which honors num_ctx).
-      apiStyle: id === 'openai' ? 'openai' : null,
-      numCtx: id === 'openai' ? OPENAI_CONTEXT_TOKENS : fields.contextTokens || DEFAULT_LOCAL_CONTEXT_TOKENS,
+      apiStyle: id !== 'local' ? 'openai' : null,
+      numCtx: id !== 'local' ? OPENAI_CONTEXT_TOKENS : fields.contextTokens || DEFAULT_LOCAL_CONTEXT_TOKENS,
       windowSetting: WINDOW_SETTING,
       systemMessage,
       // "luna" and the like mean the newest of that family at the time of each request.
@@ -429,7 +433,7 @@ export function publicView(settings, secrets) {
     promptDefaults: { ...DEFAULT_PROMPTS },
     promptMaxChars: MAX_PROMPT_CHARS,
     promptFixed: FIXED_RULES,
-    defaults: { local: { ...DEFAULT_FIELDS.local }, openai: { ...DEFAULT_FIELDS.openai }, anthropic: { model: DEFAULT_ANTHROPIC_MODEL } },
+    defaults: { local: { ...DEFAULT_FIELDS.local }, openai: { ...DEFAULT_FIELDS.openai }, gemini: { ...DEFAULT_FIELDS.gemini }, grok: { ...DEFAULT_FIELDS.grok }, anthropic: { model: DEFAULT_ANTHROPIC_MODEL } },
   };
 }
 

@@ -41,6 +41,20 @@ export const PROVIDERS = {
     requires: ['apiKey', 'model'],
     runtimes: ['extension', 'helper'],
   },
+  gemini: {
+    label: 'Gemini API key',
+    hint: 'Pay-as-you-go with a key from aistudio.google.com.',
+    fields: ['apiKey', 'model'],
+    requires: ['apiKey', 'model'],
+    runtimes: ['extension'],
+  },
+  grok: {
+    label: 'Grok API key',
+    hint: 'Pay-as-you-go with a key from console.x.ai.',
+    fields: ['apiKey', 'model'],
+    requires: ['apiKey', 'model'],
+    runtimes: ['extension'],
+  },
   chatgpt: {
     label: 'ChatGPT subscription',
     hint: 'To sign in, run codex login in a terminal.',
@@ -52,6 +66,9 @@ export const PROVIDERS = {
 
 export const OLLAMA_BASE_URL = 'http://localhost:11434/v1';
 export const OPENAI_BASE_URL = 'https://api.openai.com/v1';
+// Both speak the OpenAI chat shape, so they use the same backend as OpenAI with their own address.
+export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+export const XAI_BASE_URL = 'https://api.x.ai/v1';
 
 // The runtime a provider uses unless the user picked another one it allows.
 export function defaultRuntime(provider) {

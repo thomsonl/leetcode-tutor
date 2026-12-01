@@ -440,7 +440,7 @@ export function createTutorService({
   }
 
   async function models({ provider, baseUrl, apiKey }) {
-    const id = provider === 'anthropic' || provider === 'openai' ? provider : 'local';
+    const id = ['anthropic', 'openai', 'gemini', 'grok'].includes(provider) ? provider : 'local';
     const patch = { provider: id, providers: { [id]: {} } };
     if (baseUrl && id !== 'anthropic') patch.providers[id].baseUrl = baseUrl;
     if (typeof apiKey === 'string' && apiKey) patch.providers[id].apiKey = apiKey;
@@ -480,6 +480,9 @@ export function createTutorService({
           names = (list.data || []).map((m) => m.id);
         }
       }
+      // Gemini lists "models/gemini-..." (and embedding and other models); Grok lists its image models too.
+      if (id === 'gemini') names = names.map((n) => String(n).replace(/^models\//, '')).filter((n) => /^gemini/.test(n));
+      if (id === 'grok') names = names.filter((n) => /^grok/.test(String(n)));
       return { models: [...new Set(names.filter((n) => typeof n === 'string' && n))].sort().slice(0, MAX_MODELS) };
     } catch (err) {
       const message = err && err.name === 'TimeoutError' ? 'The server did not answer in time.' : err.message;

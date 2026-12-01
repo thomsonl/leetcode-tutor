@@ -66,7 +66,8 @@ test('a 1.2.0 record (no list of models) becomes one saved model with its fields
 });
 
 test('saved API keys are read back for every shipped record, and the page is only ever told that one exists', () => {
-  assert.deepEqual(normalizeSecrets(SECRETS), SECRETS);
+  // A newer provider has an empty slot; the keys a student saved are kept exactly.
+  assert.deepEqual(normalizeSecrets(SECRETS), { ...SECRETS, gemini: null, grok: null });
   for (const record of [V1_2_0, V1_3_0]) {
     const view = publicView(record, SECRETS);
     assert.deepEqual([view.providers.anthropic.hasKey, view.providers.openai.hasKey, view.providers.local.hasKey], [true, true, true]);
@@ -81,7 +82,7 @@ test('the first change after an update keeps everything the student had set', ()
   assert.deepEqual(settings.profiles, V1_3_0.profiles);
   assert.equal(settings.activeProfile, 'default');
   assert.deepEqual(settings.providers.local, V1_3_0.providers.local);
-  assert.deepEqual(secrets, SECRETS);
+  assert.deepEqual(secrets, { ...SECRETS, gemini: null, grok: null });
 });
 
 test('this version\'s record, with a student\'s own prompt and the interviewer mode, round trips', () => {
