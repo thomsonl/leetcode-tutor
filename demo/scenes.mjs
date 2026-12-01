@@ -85,41 +85,79 @@ export const SCENES = [
   },
 ];
 
+// The installation preview, a separate recording from the product preview.
+// It installs the way a user does, from the Chrome Web Store, not from the
+// repo: find the listing, Add to Chrome, choose a model in Settings, run the
+// helper command Settings shows (only for a Claude or ChatGPT subscription, in
+// a terminal on Linux and Mac, in PowerShell on Windows),
+// open a problem. `command` is what install-preview.mjs shows to type.
+export const STORE_URL = 'https://chromewebstore.google.com/detail/klolbndoiokcflamiielknjgoojjkbdc';
+
+const HELPER_COMMAND = 'npx leetcode-capture-helper install --chrome-id klolbndoiokcflamiielknjgoojjkbdc';
+
+// A scene with a `platform` is recorded only on that platform; the rest are
+// the same everywhere (Chrome looks alike on Linux, Mac and Windows).
 export const INSTALL_SCENES = [
   {
-    id: 'one-command',
-    title: 'Install 1: one command',
+    id: 'store',
+    title: 'Install 1: the Chrome Web Store',
     say: [
-      'Installing takes one command.',
-      'On Mac or Linux, run the install script from the repository.',
-      'On Windows, run the PowerShell one.',
+      'Installing is the same as any Chrome extension.',
+      'Find it in the Chrome Web Store.',
     ],
-    command: 'sh install.sh',
-    windows: 'powershell -ExecutionPolicy Bypass -File install.ps1',
+    onScreen: `The Web Store listing (${STORE_URL}): name, screenshots, the Add to Chrome button.`,
   },
   {
-    id: 'enable',
-    title: 'Install 2: turn it on in Chrome',
+    id: 'add',
+    title: 'Install 2: add it',
     say: [
-      'Chrome installs the extension from the Web Store and asks me to turn it on.',
-      'I click Enable.',
+      'I click Add to Chrome, and then Add extension.',
+      'It is installed.',
     ],
+    onScreen: 'Add to Chrome, the confirmation dialog, then the toolbar icon (pin it from the puzzle menu).',
   },
   {
-    id: 'provider',
+    id: 'model',
     title: 'Install 3: pick a model',
     say: [
-      'The settings page opens.',
-      'I pick the model I want to use. Claude and ChatGPT subscriptions work through a small helper, which the script already installed.',
-      'The Helper light is green, so I am ready.',
+      'The first thing to do is choose a model in Settings.',
+      'A local model or an API key works right away.',
+      'For my Claude subscription, it needs a small helper, and Settings shows me the one command to run.',
     ],
+    onScreen: 'The Settings tab, Claude subscription chosen, the Helper card showing the install command with the extension id filled in.',
+  },
+  {
+    id: 'helper-linux',
+    platform: 'linux',
+    title: 'Install 4 (Linux and Mac): the helper, subscriptions only',
+    say: [
+      'On Linux or Mac, I paste the command into a terminal.',
+      'Back in Settings, the Helper light turns green, and my choice saves by itself.',
+    ],
+    onScreen: 'A terminal (bash, zsh or fish) running the command below, then the Helper card going from yellow to green with "Running".',
+    command: HELPER_COMMAND,
+  },
+  {
+    id: 'helper-windows',
+    platform: 'windows',
+    title: 'Install 4 (Windows): the helper, subscriptions only',
+    say: [
+      'On Windows, I paste the same command into PowerShell.',
+      'PowerShell prints some progress in red, which is normal, not an error.',
+      'Back in Settings, the Helper light turns green.',
+    ],
+    onScreen: 'PowerShell running the command below (red progress text is expected), then the Helper card going from yellow to green with "Running".',
+    command: HELPER_COMMAND,
   },
   {
     id: 'first-problem',
-    title: 'Install 4: open a problem',
+    title: 'Install 5: open a problem',
     say: [
-      'Open any LeetCode problem and the Tutor tab is next to Description.',
+      'Open any LeetCode problem.',
+      'If Chrome asks about local network access, choose Allow. The tutor only runs on your own computer.',
+      'The Tutor tab sits next to Description.',
       'That is the whole setup.',
     ],
+    onScreen: 'leetcode.com/problems/two-sum, the Chrome Allow prompt, the Tutor tab selected.',
   },
 ];

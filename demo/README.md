@@ -37,15 +37,18 @@ That gives the Tutor a concrete failing input to point at, which a correct brute
 
 ## Installation preview: `install-preview.mjs`
 
-A teleprompter for recording a fresh install, in four scenes: one command, turn it on in Chrome, pick a model, open a problem.
+A teleprompter for recording a fresh install the way a user does it, from the Chrome Web Store, in five scenes: the listing, Add to Chrome, pick a model, the helper command (subscriptions only, shown on both Linux and Windows), open a problem.
+The full script is in `install-script.md`.
 
 ```sh
-node demo/install-preview.mjs            # prints each scene and the command to type
+node demo/install-preview.mjs            # prints each scene, what to do on screen, and the command to type
 node demo/install-preview.mjs --auto
-node demo/install-preview.mjs --run      # also runs install.sh or install.ps1 for real
+node demo/install-preview.mjs --platform=windows   # or linux: only that platform's helper scene
+node demo/install-preview.mjs --scene=store,add,model,first-problem   # without the helper scene
 ```
 
-`--run` changes the machine it runs on (it adds the extension to Chrome and installs the helper), so record it on a fresh profile or a spare machine.
+It does not drive the browser or install anything.
+Store pages and the Add to Chrome dialog cannot be automated, so you do each step by hand on screen.
 
 ## Not verified yet
 
