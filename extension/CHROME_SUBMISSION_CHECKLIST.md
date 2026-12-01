@@ -235,7 +235,7 @@ The rendered page https://github.com/thomsonl/leetcode-capture/blob/main/extensi
   Earlier names: `LeetCode Capture` (started with the trademark), then `Thomson's LeetCode Tutor` (led with the developer's name).
   Only the store-facing name changes: the repository, the npm package `leetcode-capture-helper`, the native messaging host `dev.thomsonklee.leetcode_capture`, the Firefox add-on id, storage keys and file names keep `leetcode-capture`.
   The e2e harness (`cdp.mjs`) finds the extension by the name in the loaded `manifest.json`, so a rename needs no harness change.
-  The icon is a binary search tree in orange on charcoal; the orange (`#ffa116`) is LeetCode's brand orange, which is the part most likely to draw a comment.
+  The icon is a loose graph (a hub with uneven spokes, one lit) in orange on charcoal; the orange (`#ffa116`) is LeetCode's brand orange, which is the part most likely to draw a comment.
 - **Company logos.** The Companies tab shows each company's logo on its tile, all bundled as files so nothing loads from the internet (`extension/company-icons/`).
   Each logo is its owner's trademark, used only to name that company's problem list, and the listing already says the project is not affiliated with LeetCode or any company.
   Several brands' own guidelines say logos may not be used without a license (Microsoft, Oracle and Adobe state this), and recoloured ones may break "do not alter" rules.
