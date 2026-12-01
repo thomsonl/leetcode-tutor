@@ -37,10 +37,28 @@
   "tesla": "https://assets.leetcode.com/users/images/70ed6d29-641d-41a0-89b4-e1f44278eea9_1766040706.89594.png",
   "ebay": "https://assets.leetcode.com/users/images/370b758f-c6c1-483d-8ff4-73232e1c8d00_1775799760.2101033.png",
   "openai": "https://assets.leetcode.com/users/images/74d042c2-0c2a-4bb3-b3b5-ccc04f9b8c28_1775877745.7506425.png",
-  "netflix": "https://assets.leetcode.com/users/images/ef776230-2ce2-449f-9562-9ffd9f3921e8_1775800318.943207.png"
+  "netflix": "https://assets.leetcode.com/users/images/ef776230-2ce2-449f-9562-9ffd9f3921e8_1775800318.943207.png",
+  "accenture": "https://assets.leetcode.com/users/images/9634a524-de9e-426e-89bd-05097949c627_1775805150.3224692.png",
+  "waymo": "https://assets.leetcode.com/users/images/8b99734d-9641-4cdd-a027-697ff170632f_1775803200.6822484.png",
+  "stripe": "https://assets.leetcode.com/users/images/e93699d8-abb2-4f1d-b183-1aede5ea5b25_1720146524.3306465.jpeg",
+  "two-sigma": "https://assets.leetcode.com/users/images/9abb0d36-314a-46d3-8d16-2e374c2db264_1720146480.9931874.jpeg",
+  "yandex": "https://assets.leetcode.com/users/images/67c440b5-f6ec-402a-bbba-ea3d6c258139_1775801261.2735863.png",
+  "lyft": "https://assets.leetcode.com/static_assets/company/lyft-logo-brandlogos.net_-512x512.png",
+  "mongodb": "https://assets.leetcode.com/users/images/c887f288-db5b-41d4-8840-e1c5d7a08b42_1720164498.3425364.png",
+  "rippling": "https://assets.leetcode.com/users/images/4b3fc4f3-c95c-493d-ab71-fdc89aedc47e_1720146490.6912944.png",
+  "zoho": "https://assets.leetcode.com/users/images/317f17d0-a9de-42f3-b622-0d3ecbbee15c_1775803734.1263413.png",
+  "flipkart": "https://assets.leetcode.com/users/images/0d4c7834-213f-4ad9-8626-d4514996fbbf_1775805329.58791.webp",
+  "hrt": "https://assets.leetcode.com/users/images/10de9ba6-472c-477c-8f60-010d49ddccb2_1775806163.16447.png"
  },
  "unplaced": [
   "https://assets.leetcode.com/users/images/e74eb46c-180a-47db-9f57-5be3b49d5e7b_1775799401.86347.jpeg",
-  "https://assets.leetcode.com/users/images/c763804c-53f2-461d-a4b7-35703acf6a59_1775806699.9968278.png"
+  "https://assets.leetcode.com/users/images/c763804c-53f2-461d-a4b7-35703acf6a59_1775806699.9968278.png",
+  "https://assets.leetcode.com/users/images/63af687f-bddb-4807-adf6-7a724979eea5_1720147738.6062586.png",
+  "https://assets.leetcode.com/users/images/23db3a79-3a4f-411f-8ee7-8d190d3fdf3e_1775805066.479538.jpeg",
+  "https://assets.leetcode.com/users/images/61e28aff-dd2c-4ad5-8e91-6695b0656825_1775796734.8611946.jpeg",
+  "https://assets.leetcode.com/users/images/1dd3f491-6968-4788-b8fb-de2c87a2dc3f_1775803108.1264217.png",
+  "https://assets.leetcode.com/users/images/4097792b-c2d1-4e3d-abd7-4077f6941460_1775803612.5826488.jpeg",
+  "https://assets.leetcode.com/users/images/ac5aeb89-f9f3-4bfe-9b0e-9d5ec963d3cb_1775805243.7954042.png",
+  "https://assets.leetcode.com/users/images/44dd8d1e-482b-4ff1-951d-25e01206c1dc_1775800776.903906.png"
  ]
 }
