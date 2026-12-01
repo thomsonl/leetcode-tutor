@@ -215,8 +215,9 @@ function formatDate(iso) {
 
 // ---- the tab bar -----------------------------------------------------------
 
+document.getElementById('app-version').textContent = `Version ${api.runtime.getManifest().version}`;
 const TABS = ['progress', 'settings', 'changelog'];
-const subtitle = (name) => (name === 'progress' ? `Your ${ROADMAP.title} progress` : name === 'changelog' ? "What's new" : 'Tutor settings');
+const subtitle = (name) => (name === 'progress' ? `Your ${ROADMAP.title} progress` : name === 'changelog' ? "What's new" : 'Settings');
 // The tab an address names: #progress or #changelog, else Settings.
 const tabFromHash = () => (location.hash === '#progress' ? 'progress' : location.hash === '#changelog' ? 'changelog' : 'settings');
 

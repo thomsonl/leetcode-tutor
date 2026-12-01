@@ -93,7 +93,9 @@ main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
 .page-head img { border-radius: 8px; }
 h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
 .sub { margin: 0; color: var(--muted); }
-.connection { margin: 0 0 0 auto; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.head-status { margin: 0 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.app-version { margin: 0; color: var(--muted); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.connection { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .connection[data-ok] .dot { background: var(--green); }
 .connection[data-ok] { color: var(--green-text); }
@@ -108,8 +110,6 @@ h2 { margin: 0 0 4px; font-size: 16px; line-height: 24px; font-weight: 600; }
 .notice.ok { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--text); }
 
 /* The Changelog tab: one card per release, newest first. */
-.changelog-head .help { margin-bottom: 0; }
-.changelog-head .notice { margin: 12px 0 0; }
 .release-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .release h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
 .release .tag { margin-left: 0; }
@@ -184,7 +184,6 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 /* The status line is there only while it has something to say. */
 .savebar:not(:has(.result:not(:empty):not([hidden]))) { display: none; }
 
-.foot { color: var(--muted); font-size: 13px; line-height: 18px; }
 
 /* A second group inside one card (the saved models under the connection), set
    off by a hairline and a smaller heading. */

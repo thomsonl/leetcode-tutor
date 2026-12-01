@@ -47,16 +47,6 @@ async function loadReleases() {
   return Array.isArray(body.releases) ? body.releases : [];
 }
 
-// The update the worker remembers, { from, to }, or null.
-async function pendingNotice() {
-  try {
-    const answer = await api.runtime.sendMessage({ type: 'lc-tutor:update-notice' });
-    return answer && answer.ok === true && answer.notice ? answer.notice : null;
-  } catch {
-    return null;
-  }
-}
-
 function seen() {
   try {
     Promise.resolve(api.runtime.sendMessage({ type: 'lc-tutor:update-seen' })).catch(() => {});
@@ -86,16 +76,6 @@ export async function showChangelog(panel) {
     );
     return;
   }
-  const notice = await pendingNotice();
-  const head = h(
-    'section',
-    { class: 'card changelog-head', 'aria-labelledby': 'changelog-heading' },
-    h('h2', { id: 'changelog-heading', text: "What's new" }),
-    h('p', { class: 'help', id: 'changelog-version', text: `You are on version ${current}.` }),
-    notice && notice.to === current
-      ? h('p', { class: 'notice ok', id: 'changelog-updated', role: 'status', text: notice.from ? `Updated from ${notice.from} to ${notice.to}.` : `Updated to ${notice.to}.` })
-      : null
-  );
   const cards = releases.map((release) =>
     h(
       'section',
@@ -110,6 +90,6 @@ export async function showChangelog(panel) {
       h('ul', { class: 'release-items' }, ...release.items.map((item) => h('li', { text: item })))
     )
   );
-  panel.replaceChildren(head, ...(cards.length ? cards : [h('p', { class: 'help', text: 'Nothing to show yet.' })]));
+  panel.replaceChildren(...(cards.length ? cards : [h('p', { class: 'help', text: 'Nothing to show yet.' })]));
   seen();
 }

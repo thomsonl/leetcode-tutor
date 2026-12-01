@@ -1060,13 +1060,6 @@
     box.appendChild(num);
   }
 
-  // The running version, with the way to the Changelog tab.
-  function renderFoot() {
-    const line = $("version-line");
-    line.textContent = "";
-    line.append(`Version ${api.runtime.getManifest().version}. `, h("a", { href: "#changelog", text: "What's new" }));
-  }
-
   // Runs `draw`, which rebuilds part of the page, and puts the focus back on
   // the element with the same id (and a text field's selection), so a
   // keyboard user is not dropped to the top of the page: arrows in a radio
@@ -1119,7 +1112,6 @@
     renderHelper();
     renderOffline();
     renderConnection();
-    renderFoot();
     renderProfiles();
     // The local model's dropdown is only there while that model is selected.
     if (selected === "local" || addProvider === "local") autoFindModels("local");

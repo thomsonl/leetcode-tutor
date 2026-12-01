@@ -90,7 +90,7 @@ try {
     const ui = await page.eval(`(() => ({
       tabs: [...document.querySelectorAll('.tab')].map((t) => t.textContent + (t.getAttribute('aria-selected') === 'true' ? '*' : '')).join(' | '),
       sub: document.getElementById('page-sub').textContent,
-      version: document.getElementById('changelog-version').textContent,
+      version: document.getElementById('app-version').textContent,
       releases: [...document.querySelectorAll('.release')].map((r) => r.dataset.version + (r.querySelector('.tag') ? ' (current)' : '')),
       bullets: document.querySelectorAll('.release li').length,
       hash: location.hash,
@@ -99,7 +99,7 @@ try {
       text: document.getElementById('panel-changelog').textContent,
     }))()`);
     check(ui.tabs === 'Progress | Settings | Changelog*', ui.tabs);
-    check(ui.sub === "What's new" && ui.version === `You are on version ${manifest.version}.`, JSON.stringify(ui));
+    check(ui.sub === "What's new" && ui.version === `Version ${manifest.version}`, JSON.stringify(ui));
     const shipped = changelog.releases.filter((r) => r.version <= manifest.version).map((r) => r.version);
     check(JSON.stringify(ui.releases.map((r) => r.split(' ')[0])) === JSON.stringify(shipped), `releases ${ui.releases} vs ${shipped}`);
     check(ui.releases[0].endsWith('(current)') && ui.releases.slice(1).every((r) => !r.includes('current')), ui.releases.join());
@@ -181,8 +181,7 @@ try {
     }
     check(opened, 'a Changelog tab opened');
     const page = await browser.attachPage(isChangelog);
-    await page.waitFor(`document.getElementById('changelog-updated')`, { what: 'the updated line' });
-    check((await page.eval(`document.getElementById('changelog-updated').textContent`)) === `Updated from 1.2.0 to ${manifest.version}.`, 'says what updated');
+    await page.waitFor(`document.querySelector('.release')`, { what: 'the releases' });
     for (let i = 0; i < 20 && (await stored()); i += 1) await wait(100);
     check((await stored()) === null && (await badge()) === '', `seen: note ${JSON.stringify(await stored())}, badge ${JSON.stringify(await badge())}`);
     await page.screenshot(path.join(shots, 'changelog-updated.png'), { width: 1100, height: 900 });

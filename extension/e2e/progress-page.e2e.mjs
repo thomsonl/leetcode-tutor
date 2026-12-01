@@ -351,7 +351,7 @@ try {
     await page.eval(`document.getElementById('tab-progress').focus()`);
     await key(page, 'ArrowRight');
     const m = await page.eval(`({ hash: location.hash, focus: document.activeElement.id, settings: !document.getElementById('panel-settings').hidden, progress: document.getElementById('panel-progress').hidden, form: document.getElementById('form').getBoundingClientRect().height > 100, conn: getComputedStyle(document.getElementById('connection')).display, sub: document.getElementById('page-sub').textContent, tabindex: [document.getElementById('tab-settings').tabIndex, document.getElementById('tab-progress').tabIndex] })`);
-    check(m.hash === '' && m.focus === 'tab-settings' && m.settings && m.progress && m.form && m.conn === 'flex' && m.sub === 'Tutor settings', JSON.stringify(m));
+    check(m.hash === '' && m.focus === 'tab-settings' && m.settings && m.progress && m.form && m.conn === 'flex' && m.sub === 'Settings', JSON.stringify(m));
     check(JSON.stringify(m.tabindex) === '[0,-1]', `roving tabindex: ${m.tabindex}`);
     await page.screenshot(path.join(shots, 'settings-tab-dark.png'), { width: 1280, height: 700, scheme: 'dark' });
     // On to the Changelog, then round to Progress again.
