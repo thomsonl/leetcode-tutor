@@ -47,7 +47,7 @@ This release is a tutor:
 | Small promo tile, 440x280 | Store listing tab | `extension/store-assets/promo-small-440x280.png` |
 
 `extension/icons/icon-128.png` (in the zip) is a valid 128x128 RGBA PNG, full bleed, used by Chrome itself; the padded copy is only for the listing.
-Both come from `design/icon.svg`.
+Both come from `design/icon.svg`; the 16x16 toolbar size comes from `design/icon-small.svg` (heavier lines and larger dots, which the full design loses at 16 pixels).
 The store's guidelines ask promo tiles to avoid text; the tile carries only the name and a short tagline.
 
 ## Screenshots and captions
