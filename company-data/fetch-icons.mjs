@@ -2,7 +2,7 @@
 // company-data/fetch-icons.mjs - finds each company's own icon on the open web
 // for the Companies tab, at a size that is never enlarged.
 //
-//   node company-data/fetch-icons.mjs --companies=FILE --out=DIR --cache=FILE [--limit=N] [--only=a,b] [--concurrency=4]
+//   node company-data/fetch-icons.mjs --companies=FILE --out=DIR --cache=FILE [--limit=N] [--only=a,b] [--concurrency=4] [--map=FILE]
 //
 // FILE is the company list (/api/companies) answer. For each company with problems:
 //   1. its website comes from Wikidata (official website, P856), checked
@@ -31,7 +31,7 @@ const UA = 'MyLeetIconFetcher/1.0 (company icon lookup for a LeetCode study tool
 const MIN_BITMAP = 112;
 const MAX_BYTES = 2_000_000;
 const here = path.dirname(fileURLToPath(import.meta.url));
-const MAP_FILE = path.join(here, '..', 'extension', 'shared', 'company-official-icons.js');
+const DEFAULT_MAP_FILE = path.join(here, '..', 'extension', 'shared', 'company-official-icons.js');
 
 // Sites that Wikidata does not give or gets wrong, for the companies shown first.
 export const SITE_OVERRIDES = {
@@ -327,6 +327,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let companies = JSON.parse(fs.readFileSync(args.companies, 'utf8')).data.companies.filter((c) => c.hasData);
   if (args.only) companies = companies.filter((c) => args.only.split(',').includes(c.slug));
   if (args.limit) companies = companies.slice(0, Number(args.limit));
+  const MAP_FILE = args.map || DEFAULT_MAP_FILE;
   fs.mkdirSync(args.out, { recursive: true });
   const cache = fs.existsSync(args.cache) ? JSON.parse(fs.readFileSync(args.cache, 'utf8')) : {};
   const todo = companies.filter((c) => !cache[c.slug] || (cache[c.slug].status === 'error'));

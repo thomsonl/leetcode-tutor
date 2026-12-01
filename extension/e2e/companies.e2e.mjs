@@ -16,6 +16,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extensionCopy, launch } from './cdp.mjs';
+import { LEETCODE_ICONS } from '../shared/company-leetcode-icons.js';
+import { COMPANY_ICONS } from '../shared/company-icon-map.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extensionDir = path.resolve(here, '..');
@@ -83,7 +85,7 @@ try {
     const page = await open('#companies');
     await page.waitFor(`document.querySelector('.company')`, { what: 'the grid' });
     const names = await page.eval(`[...document.querySelectorAll('.company-name')].map((n) => n.textContent).join('|')`);
-    check(names === 'Google|Meta|Amazon|Goldman Sachs|Zebra', names);
+    check(names === 'Google|Meta|Amazon|Goldman Sachs', `the first view lists only companies with a logo, not Zebra: ${names}`);
     check(await page.eval(`[...document.querySelectorAll('.company-tile img')].every((i) => i.src.startsWith('chrome-extension://') && i.naturalWidth > 0)`), 'logos are extension files and they load');
     check(await page.eval(`document.querySelector('.company[data-slug="google"] .company-tile img') !== null`), 'Google has its logo');
     await page.screenshot(path.join(shots, 'companies-grid.png'), { width: 1100, height: 700 });
@@ -141,12 +143,14 @@ try {
 
   await scenario('the first view holds only what fits on one screen, with no scrolling, and follows the window size', async () => {
     await browser.serviceWorkerEval(`chrome.storage.local.remove('companyDataCache')`);
-    bigIndex = { schema: 1, generatedAt: null, companies: Array.from({ length: 150 }, (_, i) => ({ slug: `co-${i}`, name: `Company ${i}`, count: 150 - i })) };
+    const slugs = [...new Set([...LEETCODE_ICONS, ...Object.keys(COMPANY_ICONS)])];
+    bigIndex = { schema: 1, generatedAt: null, companies: slugs.map((slug, i) => ({ slug, name: slug.replace(/-/g, ' '), count: slugs.length - i })) };
     const page = await open('#companies');
     await page.waitFor(`document.querySelectorAll('.company').length > 0`, { what: 'the grid' });
     const metrics = () => page.eval(`({ n: document.querySelectorAll('.company').length, scroll: document.scrollingElement.scrollHeight - window.innerHeight })`);
+    check(await page.eval(`[...document.querySelectorAll('.company-tile')].every((t) => t.querySelector('img'))`), 'every tile in the first view has a real logo, never letters');
     const small = await metrics();
-    check(small.n > 0 && small.n < 150 && small.scroll <= 1, `fits one screen at 900 high: ${JSON.stringify(small)}`);
+    check(small.n > 0 && small.n < 300 && small.scroll <= 1, `fits one screen at 900 high: ${JSON.stringify(small)}`);
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 1500, deviceScaleFactor: 1, mobile: false });
     await page.waitFor(`document.querySelectorAll('.company').length > ${small.n}`, { what: 'more tiles on a taller window' });
     const tall = await metrics();

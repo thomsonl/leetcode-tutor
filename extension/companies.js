@@ -24,7 +24,7 @@ export const LAST_COMPANY_KEY = 'lastCompany';
 const api = typeof browser !== 'undefined' ? browser : chrome;
 
 // The grid before anything is typed: well known companies, in this order,
-// when the snapshot has them (the data calls Meta "facebook").
+// when the snapshot has them and they have a logo (the data calls Meta "facebook").
 export const FEATURED = [
   'google', 'facebook', 'amazon', 'apple', 'microsoft', 'netflix', 'bloomberg', 'uber',
   'adobe', 'oracle', 'linkedin', 'tiktok', 'airbnb', 'salesforce', 'goldman-sachs', 'nvidia',
@@ -36,6 +36,9 @@ const MAX_DEFAULT_CANDIDATES = 120;
 
 export const displayName = (company) => DISPLAY_NAMES[company.slug] || company.name;
 
+// Whether a company has a bundled logo of any kind (not just letters).
+export const hasIcon = (slug) => LEETCODE_SET.has(slug) || Boolean(OFFICIAL_ICONS[slug]) || Boolean(COMPANY_ICONS[slug]);
+
 // The companies the grid shows: the featured ones when nothing is typed, else
 // every company whose name (or the name it is shown under) holds the text.
 export function visibleCompanies(allCompanies, query) {
@@ -46,9 +49,10 @@ export function visibleCompanies(allCompanies, query) {
     // The well known ones first, then the companies with the most problems, as many as a big screen could show;
     // the grid then keeps only what fits on one screen (see fitToScreen).
     const bySlug = new Map(companies.map((c) => [c.slug, c]));
-    const featured = FEATURED.map((slug) => bySlug.get(slug)).filter(Boolean);
+    // Only companies with a real logo: the first view never shows a letter tile.
+    const featured = FEATURED.map((slug) => bySlug.get(slug)).filter((c) => c && hasIcon(c.slug));
     const shown = new Set(featured.map((c) => c.slug));
-    const rest = companies.filter((c) => !shown.has(c.slug)).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    const rest = companies.filter((c) => !shown.has(c.slug) && hasIcon(c.slug)).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     return { list: [...featured, ...rest].slice(0, MAX_DEFAULT_CANDIDATES), more: 0 };
   }
   const hits = companies.filter((c) => displayName(c).toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.slug.includes(q));

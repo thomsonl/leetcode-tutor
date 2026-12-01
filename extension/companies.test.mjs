@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.chrome = { storage: { local: { get: async () => ({}) } }, runtime: {} };
-const { sortProblems, visibleCompanies, filledTicks, initials, tileHue, displayName, FEATURED } = await import('./companies.js');
+const { sortProblems, visibleCompanies, filledTicks, initials, tileHue, displayName, FEATURED, hasIcon } = await import('./companies.js');
+const { LEETCODE_ICONS } = await import('./shared/company-leetcode-icons.js');
+const { OFFICIAL_ICONS } = await import('./shared/company-official-icons.js');
+const { COMPANY_ICONS } = await import('./shared/company-icon-map.js');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 const p = (id, difficulty, frequency) => ({ id, slug: `p${id}`, title: `P${id}`, difficulty, frequency });
 const ids = (list) => list.map((x) => x.id);
@@ -33,11 +40,11 @@ test('sorting does not change the list it was given', () => {
   assert.deepEqual(ids(list), [2, 1]);
 });
 
-test('the grid starts with the featured companies that exist, in order, then the rest by problem count, and Meta under its own name', () => {
+test('the grid starts with the featured companies that exist and have a logo, in order, then the rest by problem count, and Meta under its own name', () => {
   const companies = [{ slug: 'amazon', name: 'Amazon', count: 5 }, { slug: 'facebook', name: 'Facebook', count: 5 }, { slug: 'zzz', name: 'Zzz', count: 1 }, { slug: 'google', name: 'Google', count: 9 }];
   const { list, more } = visibleCompanies(companies, '');
-  // The featured ones in order, then the rest by problem count.
-  assert.deepEqual(list.map((c) => c.slug), ['google', 'facebook', 'amazon', 'zzz']);
+  // The featured ones in order; zzz has no logo, so the first view leaves it out.
+  assert.deepEqual(list.map((c) => c.slug), ['google', 'facebook', 'amazon']);
   assert.equal(more, 0);
   assert.equal(displayName(companies[1]), 'Meta');
   assert.ok(FEATURED.indexOf('google') < FEATURED.indexOf('facebook'));
@@ -55,6 +62,28 @@ test('a broad search is capped and says how many more match', () => {
   const { list, more } = visibleCompanies(companies, 'co');
   assert.equal(list.length, 48);
   assert.equal(more, 32);
+});
+
+test('the first view lists only companies with a logo, but a search still finds the others', () => {
+  const companies = [{ slug: 'google', name: 'Google', count: 3 }, { slug: 'no-logo-co', name: 'No Logo Co', count: 9 }];
+  assert.equal(hasIcon('google'), true);
+  assert.equal(hasIcon('no-logo-co'), false);
+  assert.deepEqual(visibleCompanies(companies, '').list.map((c) => c.slug), ['google']);
+  assert.deepEqual(visibleCompanies(companies, 'no logo').list.map((c) => c.slug), ['no-logo-co']);
+});
+
+test('every logo the maps promise is a real PNG or SVG file on disk', () => {
+  const check = (dir, slugs, ext) => {
+    for (const slug of slugs) {
+      const file = path.join(here, 'company-icons', dir, `${slug}.${ext}`);
+      assert.ok(fs.existsSync(file), `missing ${path.relative(here, file)}`);
+      const head = fs.readFileSync(file).subarray(0, 8);
+      assert.ok(ext === 'png' ? head[0] === 0x89 && head.toString('ascii', 1, 4) === 'PNG' : head.toString('utf8').includes('<'), `${slug} is not a valid ${ext}`);
+    }
+  };
+  check('leetcode', LEETCODE_ICONS, 'png');
+  check('official', Object.keys(OFFICIAL_ICONS), 'png');
+  check('.', Object.keys(COMPANY_ICONS), 'svg');
 });
 
 test('a company with no problems is never listed, in the grid or in a search', () => {
