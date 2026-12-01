@@ -1,0 +1,157 @@
+// End-to-end check of the Companies tab in the REAL unpacked extension
+// (Playwright's cached Chromium). The daily snapshot on raw.githubusercontent.com
+// is answered by the browser itself (CDP Fetch), so no network is needed.
+//
+// Proves: the tabs read Problem Sets, Companies, Settings, Changelog; the grid
+// shows the featured companies (Meta for "facebook"); search finds any company;
+// a click replaces the grid with the problem list, most asked first, with
+// solved marks, no percent signs and a link to each problem; the sort buttons
+// reorder with the tie breaks; Back returns to the grid; a failed download
+// shows a message with Try again.
+//
+// Run with:  node extension/e2e/companies.e2e.mjs
+// Screenshots land in $LC_E2E_SHOTS (default /tmp/lc-companies-shots).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { extensionCopy, launch } from './cdp.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const extensionDir = path.resolve(here, '..');
+const shots = process.env.LC_E2E_SHOTS || '/tmp/lc-companies-shots';
+fs.mkdirSync(shots, { recursive: true });
+
+const row = (id, slug, title, d, f) => [id, slug, title, d, f];
+const INDEX = { schema: 1, source: 'leetbot.org', generatedAt: '2026-12-01T00:00:00Z', companies: [
+  { slug: 'google', name: 'Google', count: 6 }, { slug: 'facebook', name: 'Facebook', count: 3 }, { slug: 'amazon', name: 'Amazon', count: 2 },
+  { slug: 'goldman-sachs', name: 'Goldman Sachs', count: 2 }, { slug: 'zebra', name: 'Zebra', count: 1 },
+] };
+const GOOGLE = { schema: 1, slug: 'google', name: 'Google', timeframes: { all: [
+  row(1, 'two-sum', 'Two Sum', 'E', 100), row(4, 'median-of-two-sorted-arrays', 'Median of Two Sorted Arrays', 'H', 74),
+  row(3, 'longest-substring-without-repeating-characters', 'Longest Substring Without Repeating Characters', 'M', 74),
+  row(2, 'add-two-numbers', 'Add Two Numbers', 'M', 74), row(9, 'palindrome-number', 'Palindrome Number', 'E', 40), row(14, 'longest-common-prefix', 'Longest Common Prefix', 'E', 40),
+] } };
+
+const results = [];
+async function scenario(name, fn) {
+  try {
+    await fn();
+    results.push({ name, ok: true });
+    console.log(`ok   ${name}`);
+  } catch (err) {
+    results.push({ name, ok: false });
+    console.log(`FAIL ${name}\n     ${err.message}`);
+  }
+}
+const check = (c, m) => {
+  if (!c) throw new Error(m);
+};
+
+const copy = extensionCopy(extensionDir, {});
+const browser = await launch({ extensionDir: copy.dir });
+try {
+  await browser.serviceWorkerEval(`chrome.storage.local.set({ solvedProblems: { 'two-sum': { at: '2026-11-01T00:00:00.000Z', count: 1 }, 'add-two-numbers': { at: '2026-11-02T00:00:00.000Z', count: 2 } } })`);
+  let failDownloads = false;
+  async function open(hash) {
+    const page = await browser.openPage('about:blank');
+    await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://raw.githubusercontent.com/*' }, { urlPattern: 'http://localhost:8135/*' }] });
+    page.on('Fetch.requestPaused', async (p) => {
+      const url = new URL(p.request.url);
+      if (url.host === 'localhost:8135') return void (await page.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'ConnectionRefused' }));
+      const name = url.pathname.split('/').pop();
+      const body = name === 'index.json' ? INDEX : name === 'google.json' ? GOOGLE : null;
+      if (failDownloads || !body) return void (await page.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 500, responseHeaders: [], body: '' }));
+      await page.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
+    });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: `chrome-extension://${browser.extensionId}/settings.html${hash}` });
+    await page.waitFor(`document.getElementById('tab-companies') && document.readyState === 'complete'`, { what: 'the options page' });
+    return page;
+  }
+  const rows = (page) => page.eval(`[...document.querySelectorAll('.problem-link')].map((a) => a.querySelector('.problem-title').textContent)`);
+
+  await scenario('the tabs are Problem Sets, Companies, Settings and Changelog', async () => {
+    const page = await open('');
+    const tabs = await page.eval(`[...document.querySelectorAll('.tab')].map((t) => t.textContent).join('|')`);
+    check(tabs === 'Problem Sets|Companies|Settings|Changelog', tabs);
+    page.close();
+  });
+
+  await scenario('the grid shows featured companies as letter tiles, Meta for facebook, and search finds the rest', async () => {
+    const page = await open('#companies');
+    await page.waitFor(`document.querySelector('.company')`, { what: 'the grid' });
+    const names = await page.eval(`[...document.querySelectorAll('.company-name')].map((n) => n.textContent).join('|')`);
+    check(names === 'Google|Meta|Amazon|Goldman Sachs', names);
+    check(await page.eval(`document.querySelectorAll('img').length === 1`), 'no logo images beyond the page icon');
+    await page.screenshot(path.join(shots, 'companies-grid.png'), { width: 1100, height: 700 });
+    await page.type('#company-search', 'zeb');
+    await page.waitFor(`document.querySelectorAll('.company').length === 1`, { what: 'one search result' });
+    check((await page.eval(`document.querySelector('.company-name').textContent`)) === 'Zebra', 'Zebra found');
+    await page.type('#company-search', 'qqq');
+    await page.waitFor(`document.querySelector('.company-grid-box .help')`, { what: 'the empty message' });
+    page.close();
+  });
+
+  await scenario('a click shows the list, most asked first, ties by difficulty then number, solved marked, no percent signs', async () => {
+    const page = await open('#companies');
+    await page.waitFor(`document.querySelector('.company[data-slug="google"]')`, { what: 'Google' });
+    await page.click('.company[data-slug="google"]');
+    await page.waitFor(`document.querySelector('.problem-link')`, { what: 'the list' });
+    check(await page.eval(`!document.querySelector('.company')`), 'the icons are gone');
+    const titles = await rows(page);
+    check(titles.join('|') === ['1. Two Sum', '2. Add Two Numbers', '3. Longest Substring Without Repeating Characters', '4. Median of Two Sorted Arrays', '9. Palindrome Number', '14. Longest Common Prefix'].join('|'), titles.join('|'));
+    const text = await page.eval(`document.querySelector('.problem-list').textContent`);
+    check(!text.includes('%'), 'no percent signs');
+    const marks = await page.eval(`[...document.querySelectorAll('.problem-link')].map((a) => a.querySelector('.problem-check').textContent)`);
+    check(marks.join('|') === '✓|✓||||', marks.join('|'));
+    const href = await page.eval(`document.querySelector('.problem-link').href`);
+    check(href === 'https://leetcode.com/problems/two-sum/', href);
+    await page.screenshot(path.join(shots, 'companies-list.png'), { width: 1100, height: 700 });
+    page.close();
+  });
+
+  await scenario('the sort buttons reorder with the tie breaks, and a second press reverses', async () => {
+    const page = await open('#companies');
+    await page.waitFor(`document.querySelector('.company[data-slug="google"]')`, { what: 'Google' });
+    await page.click('.company[data-slug="google"]');
+    await page.waitFor(`document.querySelector('.problem-link')`, { what: 'the list' });
+    await page.click('.sort-btn[data-sort="difficulty"]');
+    check((await rows(page)).map((t) => t.split('.')[0]).join(',') === '1,9,14,2,3,4', 'difficulty ascending: easy first, then most asked, then number');
+    await page.click('.sort-btn[data-sort="difficulty"]');
+    check((await rows(page)).map((t) => t.split('.')[0]).join(',') === '4,2,3,1,9,14', 'difficulty descending');
+    await page.click('.sort-btn[data-sort="frequency"]');
+    check((await rows(page)).map((t) => t.split('.')[0]).join(',') === '1,2,3,4,9,14', 'frequency again');
+    await page.click('.sort-btn[data-sort="frequency"]');
+    check((await rows(page)).map((t) => t.split('.')[0]).join(',') === '9,14,2,3,4,1', 'frequency ascending');
+    page.close();
+  });
+
+  await scenario('Back returns to the grid', async () => {
+    const page = await open('#companies');
+    await page.waitFor(`document.querySelector('.company[data-slug="google"]')`, { what: 'Google' });
+    await page.click('.company[data-slug="google"]');
+    await page.waitFor(`document.querySelector('.problem-link')`, { what: 'the list' });
+    await page.click('#companies-back');
+    await page.waitFor(`document.querySelector('.company')`, { what: 'the grid again' });
+    page.close();
+  });
+
+  await scenario('a failed download shows a message and Try again', async () => {
+    await browser.serviceWorkerEval(`chrome.storage.local.remove('companyDataCache')`);
+    failDownloads = true;
+    const page = await open('#companies');
+    await page.waitFor(`document.querySelector('#companies-retry')`, { what: 'the error with Try again' });
+    check((await page.eval(`document.querySelector('#panel-companies [role="alert"]').textContent`)).startsWith('Could not load company lists'), 'message');
+    failDownloads = false;
+    await page.click('#companies-retry');
+    await page.waitFor(`document.querySelector('.company')`, { what: 'the grid after retrying' });
+    page.close();
+  });
+} finally {
+  await browser.close();
+  copy.cleanup();
+}
+const failed = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - failed}/${results.length} scenarios passed`);
+process.exit(failed ? 1 : 0);

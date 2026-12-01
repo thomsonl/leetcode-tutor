@@ -350,6 +350,8 @@ try {
   await scenario('the tab bar: arrow keys switch tabs, the address follows, the settings come back intact', async () => {
     await page.eval(`document.getElementById('tab-progress').focus()`);
     await key(page, 'ArrowRight');
+    check(await page.eval(`location.hash === '#companies' && document.activeElement.id === 'tab-companies' && !document.getElementById('panel-companies').hidden && document.getElementById('page-sub').textContent === 'Problems by company'`), 'Companies comes after Problem Sets');
+    await key(page, 'ArrowRight');
     const m = await page.eval(`({ hash: location.hash, focus: document.activeElement.id, settings: !document.getElementById('panel-settings').hidden, progress: document.getElementById('panel-progress').hidden, form: document.getElementById('form').getBoundingClientRect().height > 100, conn: getComputedStyle(document.getElementById('connection')).display, sub: document.getElementById('page-sub').textContent, tabindex: [document.getElementById('tab-settings').tabIndex, document.getElementById('tab-progress').tabIndex] })`);
     check(m.hash === '' && m.focus === 'tab-settings' && m.settings && m.progress && m.form && m.conn === 'flex' && m.sub === 'Settings', JSON.stringify(m));
     check(JSON.stringify(m.tabindex) === '[0,-1]', `roving tabindex: ${m.tabindex}`);
@@ -363,6 +365,7 @@ try {
     check(await page.eval(`location.hash === '#progress' && !document.getElementById('panel-progress').hidden`), 'round to Progress');
     await key(page, 'ArrowLeft');
     check(await page.eval(`location.hash === '#changelog'`), 'back to the Changelog');
+    await key(page, 'ArrowLeft');
     await key(page, 'ArrowLeft');
     await key(page, 'ArrowLeft');
     check(await page.eval(`location.hash === '#progress' && !document.getElementById('panel-progress').hidden`), 'and back to Progress');

@@ -19,6 +19,7 @@
 import { DEFAULT_LIST_ID, LISTS, listById, nextOnRoadmap, problemUrl, progress } from './shared/roadmap.js';
 import { ACTIVE_LIST_KEY, BAR_STYLE_KEY, SOLVED_KEY, STARRED_KEY, SYNCED_AT_KEY, normalizeBarStyle, normalizeSolved, normalizeStarred } from './shared/solved.js';
 import { showChangelog } from './changelog.js';
+import { showCompanies } from './companies.js';
 
 const api = typeof browser !== 'undefined' ? browser : chrome;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -215,11 +216,12 @@ function formatDate(iso) {
 
 // ---- the tab bar -----------------------------------------------------------
 
-document.getElementById('app-version').textContent = `Version ${api.runtime.getManifest().version}`;
-const TABS = ['progress', 'settings', 'changelog'];
-const subtitle = (name) => (name === 'progress' ? `Your ${ROADMAP.title} progress` : name === 'changelog' ? "What's new" : 'Settings');
-// The tab an address names: #progress or #changelog, else Settings.
-const tabFromHash = () => (location.hash === '#progress' ? 'progress' : location.hash === '#changelog' ? 'changelog' : 'settings');
+// The popup (progress-card.html) has no page header, so no version line.
+if ($('app-version')) $('app-version').textContent = `Version ${api.runtime.getManifest().version}`;
+const TABS = ['progress', 'companies', 'settings', 'changelog'];
+const subtitle = (name) => (name === 'progress' ? `Your ${ROADMAP.title} progress` : name === 'companies' ? 'Problems by company' : name === 'changelog' ? "What's new" : 'Settings');
+// The tab an address names: #progress (the Problem Sets tab), #companies or #changelog, else Settings.
+const tabFromHash = () => (['#progress', '#companies', '#changelog'].includes(location.hash) ? location.hash.slice(1) : 'settings');
 
 function selectTab(name, { focus = false, push = true } = {}) {
   for (const tab of TABS) {
@@ -233,10 +235,11 @@ function selectTab(name, { focus = false, push = true } = {}) {
   document.body.dataset.tab = name;
   if ($('page-sub')) $('page-sub').textContent = subtitle(name);
   if (push) {
-    const url = name === 'progress' || name === 'changelog' ? `#${name}` : `${location.pathname}${location.search}`;
+    const url = name === 'progress' || name === 'companies' || name === 'changelog' ? `#${name}` : `${location.pathname}${location.search}`;
     history.replaceState(null, '', url);
   }
   if (name === 'changelog') showChangelog($('panel-changelog'));
+  if (name === 'companies') showCompanies($('panel-companies'));
   if (name === 'progress') {
     if (!built) build();
     else layoutView();
@@ -1116,8 +1119,20 @@ api.storage.onChanged.addListener((changes, area) => {
 // before the list actually chosen.
 await load();
 if (EMBED) {
-  document.body.dataset.tab = 'progress';
-  build();
+  // The popup's header holds the tabs; it asks for one in the address and by message.
+  const showEmbedTab = (name) => {
+    $('panel-progress').hidden = name !== 'progress';
+    $('panel-companies').hidden = name !== 'companies';
+    document.body.dataset.tab = name;
+    if (name === 'companies') showCompanies($('panel-companies'), { defaultToLast: true });
+    else if (!built) build();
+    else layoutView();
+  };
+  const first = new URLSearchParams(location.search).get('tab');
+  showEmbedTab(first === 'companies' ? 'companies' : 'progress');
+  window.addEventListener('message', (event) => {
+    if (event.source === parent && event.data && event.data.type === 'lc-progress-card-tab' && (event.data.tab === 'progress' || event.data.tab === 'companies')) showEmbedTab(event.data.tab);
+  });
   // Escape with no problem drawer open asks the panel to close the card.
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented && !openTopic) parent.postMessage({ type: 'lc-progress-card-close' }, '*');

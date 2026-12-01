@@ -107,7 +107,7 @@ try {
     check((await card()).hidden, 'the card starts closed');
     await tab.eval(`${q('button.progress-open')}.click()`);
     const open = await card();
-    check(!open.hidden && open.expanded === 'true' && /^chrome-extension:\/\/[a-p]{32}\/progress-card\.html\?embed&theme=(dark|light)$/.test(open.src), JSON.stringify(open));
+    check(!open.hidden && open.expanded === 'true' && /^chrome-extension:\/\/[a-p]{32}\/progress-card\.html\?embed&theme=(dark|light)&tab=progress$/.test(open.src), JSON.stringify(open));
     check(open.box[0] >= 0.85 * open.vw && open.box[1] >= 0.85 * open.vh, `most of the screen: ${open.box} of ${open.vw}x${open.vh}`);
     check(open.dim > 0 && open.dim <= 0.45, `the page behind is only lightly dimmed: ${open.dim}`);
     // The same summary and roadmap graph the page shows, drawn in the frame.
@@ -129,6 +129,35 @@ try {
     check((await optionsTabs()).length === 0, 'it opened no tab');
     await tab.eval(`${q('button.progress-open')}.click()`);
     check((await card()).hidden, 'the button closes it again');
+  });
+
+  await scenario('the popup header is two tabs, Problem Sets and Companies, and Companies opens on the company looked at last', async () => {
+    const now = Date.now();
+    const rows = [{ id: 1, slug: 'two-sum', title: 'Two Sum', difficulty: 'E', frequency: 100 }, { id: 4, slug: 'median-of-two-sorted-arrays', title: 'Median of Two Sorted Arrays', difficulty: 'H', frequency: 60 }];
+    const cache = { index: { at: now, data: { schema: 1, generatedAt: null, companies: [{ slug: 'google', name: 'Google', count: 2 }, { slug: 'amazon', name: 'Amazon', count: 1 }] } }, companies: { google: { at: now, data: { schema: 1, slug: 'google', name: 'Google', timeframes: { all: rows } } } } };
+    await browser.serviceWorkerEval(`chrome.storage.local.set({ companyDataCache: ${JSON.stringify(cache)}, lastCompany: 'google' })`);
+    await tab.eval(`${q('button.progress-open')}.click()`);
+    const tabs = await tab.eval(`[...document.getElementById('lc-tutor-progress-modal').shadowRoot.querySelectorAll('.tab')].map((b) => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join('|')`);
+    check(tabs === 'Problem Sets*|Companies', tabs);
+    check(await tab.eval(`!document.getElementById('lc-tutor-progress-modal').shadowRoot.querySelector('.title')`), 'no "Your progress" title');
+    await tab.eval(`${m('.tab[data-tab="companies"]')}.click()`);
+    let shown = false;
+    for (let i = 0; i < 50 && !shown; i += 1) {
+      shown = await frameEval(`document.querySelectorAll('.problem-link').length === 2 && !document.getElementById('panel-companies').hidden`);
+      if (!shown) await sleep(150);
+    }
+    check(shown, 'the Companies tab opened on the last company, Google');
+    fs.mkdirSync('/tmp/lc-open-shots', { recursive: true });
+    await tab.screenshot('/tmp/lc-open-shots/popup-companies.png', { width: 1280, height: 800 });
+    check(await frameEval(`document.querySelector('.company-title').textContent === 'Google' && document.getElementById('panel-progress').hidden`), 'Google, with Problem Sets hidden');
+    await tab.eval(`${m('.tab[data-tab="progress"]')}.click()`);
+    let back = false;
+    for (let i = 0; i < 30 && !back; i += 1) {
+      back = await frameEval(`!document.getElementById('panel-progress').hidden && document.getElementById('panel-companies').hidden`);
+      if (!back) await sleep(100);
+    }
+    check(back, 'Problem Sets shows again');
+    await tab.eval(`${q('button.progress-open')}.click()`);
   });
 
   await scenario('Escape, the close button and a click on the dimmed page close the popup; the frame is kept', async () => {

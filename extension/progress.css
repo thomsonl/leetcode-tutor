@@ -350,3 +350,41 @@ html.drawer-open { overflow: hidden; scrollbar-gutter: auto; }
 body.embed { background: var(--page); }
 body.embed main { max-width: none; margin: 0; padding: 14px; }
 body.embed .drawer { width: min(560px, 100%); }
+
+/* ---- Companies tab ---------------------------------------------------------- */
+
+body[data-tab="companies"] #connection { display: none; }
+.company-search { width: 100%; box-sizing: border-box; height: 40px; padding: 0 14px; margin: 0 0 20px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: 15px/20px inherit; font-family: inherit; }
+.company-search:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.company-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }
+.company { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; padding: 16px 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.company:hover { background: var(--fill); border-color: var(--line-strong); }
+.company:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.company-tile { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px; background: hsl(var(--hue) 55% 42%); color: #fff; font: 700 20px/1 inherit; font-family: inherit; letter-spacing: 0.02em; }
+.company-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; }
+.companies-credit { margin-top: 20px; }
+
+.company-head { display: flex; align-items: center; gap: 16px; margin: 0 0 16px; }
+.company-title { margin: 0; font-size: 20px; line-height: 26px; }
+.company-head .help { margin: 0; }
+.sort-bar { display: flex; gap: 8px; margin: 0 0 12px; }
+.sort-btn { height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 15px; background: transparent; color: var(--muted); font: 500 13px/18px inherit; font-family: inherit; cursor: pointer; }
+.sort-btn:hover { color: var(--text); background: var(--fill); }
+.sort-btn[aria-pressed="true"] { color: var(--text); background: var(--fill); border-color: var(--text); }
+.sort-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.problem-list { list-style: none; margin: 0; padding: 0; }
+.problem-list li:nth-child(odd) .problem-link { background: var(--fill); }
+.problem-link { display: grid; grid-template-columns: 28px minmax(0, 1fr) 52px 76px; align-items: center; column-gap: 12px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 14px; }
+.problem-link:hover { background: var(--line); }
+.problem-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.problem-check { color: var(--solved); text-align: center; font-weight: 700; }
+.problem-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.problem-level { text-align: right; font-weight: 500; }
+.problem-level[data-level="Easy"] { color: var(--easy); }
+.problem-level[data-level="Medium"] { color: var(--medium); }
+.problem-level[data-level="Hard"] { color: var(--hard); }
+.ticks { display: flex; gap: 2px; align-items: center; justify-content: flex-end; }
+.tick { width: 3px; height: 12px; border-radius: 1px; background: var(--line-strong); }
+.tick.on { background: #ffa116; }
+@media (max-width: 520px) { .problem-link { grid-template-columns: 24px minmax(0, 1fr) 44px; } .ticks { display: none; } .company-head { align-items: flex-start; flex-direction: column; gap: 8px; } }

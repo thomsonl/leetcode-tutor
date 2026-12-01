@@ -78,7 +78,7 @@ The extension never shows a saved key back on the Settings page or the Tutor tab
 - **Settings and keys**: kept in the browser's local extension storage (and, for the helper, in `~/.config/leetcode-capture/settings.json`) until you remove them.
 - **Solved problems and progress**: which problems you solved (the problem's slug, when, how many accepted submissions, and whether you marked it by hand or it came from LeetCode), the problems you starred and which problem list you chose to work on, kept in the browser's local extension storage until you unmark them or uninstall the extension.
   They are never sent anywhere, including to the tutor.
-- **Company lists**: the last downloaded copy of each company list you opened (up to 20) and of the list of companies, kept in the browser's local extension storage and refreshed after a day.
+- **Company lists**: the last downloaded copy of each company list you opened (up to 20) and of the list of companies, kept in the browser's local extension storage and refreshed after a day, and which company you opened last.
 - **Layout preferences**: where you moved the Tutor tab in LeetCode's layout (kept in the browser's local extension storage) and how the Progress tab groups a list (kept in the Settings page's local storage).
 - **Tutor conversations**: kept in memory only, per problem, and forgotten when the tutor stops, the browser ends the extension's background worker, or the conversation is reset on a problem switch.
   In the helper runtime, the local relay keeps a short queue of your Run and Submit attempts in `relay-server/data/captures.jsonl`, cleared as the tutor reads it, and the helper writes a log (`helper.log`) in its data folder.

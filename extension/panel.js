@@ -1812,7 +1812,9 @@
         animation: rise 0.16s ease-out;
       }
       .head { flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px 22px; }
-      .title { flex: 1; min-width: 0; margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
+      .tabs { flex: 1; min-width: 0; display: flex; gap: 4px; }
+      .tab { padding: 4px 12px; font-size: 15px; line-height: 24px; font-weight: 600; }
+      .tab[aria-selected="true"] { color: ${dark ? "#f5f5f5" : "#262626"}; background: ${dark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.07)"}; }
       button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 6px; color: ${dark ? "rgba(255, 255, 255, 0.62)" : "rgba(0, 0, 0, 0.55)"}; }
       button:hover { color: ${dark ? "#f5f5f5" : "#262626"}; background: ${dark ? "rgba(255, 255, 255, 0.07)" : "rgba(0, 0, 0, 0.05)"}; }
       button:focus-visible { outline: 2px solid ${dark ? "#6aa7ff" : "#1a73e8"}; outline-offset: 1px; }
@@ -1837,9 +1839,20 @@
     dialog.tabIndex = -1;
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
-    dialog.setAttribute("aria-label", "Your progress");
+    dialog.setAttribute("aria-label", "Problem sets and companies");
     const head = el("div", "head");
-    const title = el("h2", "title", "Your progress");
+    const tabs = el("div", "tabs");
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Problem sets and companies");
+    const tabButtons = {};
+    for (const [name, label] of [["progress", "Problem Sets"], ["companies", "Companies"]]) {
+      const tab = el("button", "tab", label);
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.dataset.tab = name;
+      tabButtons[name] = tab;
+      tabs.appendChild(tab);
+    }
     const full = el("button", "link", "Open full page");
     full.type = "button";
     const close = el("button", "close", "");
@@ -1848,9 +1861,9 @@
     close.title = "Close";
     close.innerHTML =
       '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
-    head.append(title, full, close);
+    head.append(tabs, full, close);
     const frame = document.createElement("iframe");
-    frame.title = "Your progress";
+    frame.title = "Problem sets and companies";
     dialog.append(head, frame);
     backdrop.appendChild(dialog);
     root.append(style, backdrop);
@@ -1861,10 +1874,35 @@
     });
     close.addEventListener("click", () => onClose(true));
     full.addEventListener("click", () => {
-      sendToWorker({ type: "lc-tutor:open-progress" });
+      sendToWorker({ type: "lc-tutor:open-progress", tab: modal.tab });
       onClose(false);
     });
-    return { host, style, backdrop, dialog, frame, theme, runtime, loadedTheme: null };
+    const modal = { host, style, backdrop, dialog, frame, theme, runtime, loadedTheme: null, tab: "progress", tabButtons };
+    const paintTabs = () => {
+      for (const [name, button] of Object.entries(tabButtons)) {
+        button.setAttribute("aria-selected", String(name === modal.tab));
+        button.tabIndex = name === modal.tab ? 0 : -1;
+      }
+    };
+    // The frame shows what the tab says: asked for in its address when it loads,
+    // and by message once it is open (it answers only its own parent).
+    modal.selectTab = (name, { focus = false } = {}) => {
+      modal.tab = name;
+      paintTabs();
+      if (focus) tabButtons[name].focus();
+      if (modal.loadedTheme !== null && frame.contentWindow) frame.contentWindow.postMessage({ type: "lc-progress-card-tab", tab: name }, runtime.getURL("").replace(/\/$/, ""));
+    };
+    for (const [name, button] of Object.entries(tabButtons)) button.addEventListener("click", () => modal.selectTab(name));
+    tabs.addEventListener("keydown", (event) => {
+      const order = Object.keys(tabButtons);
+      const i = order.indexOf(modal.tab);
+      const next = event.key === "ArrowRight" ? order[(i + 1) % order.length] : event.key === "ArrowLeft" ? order[(i - 1 + order.length) % order.length] : null;
+      if (!next) return;
+      event.preventDefault();
+      modal.selectTab(next, { focus: true });
+    });
+    paintTabs();
+    return modal;
   }
 
   // The page's theme as the popup should draw it.
@@ -1896,7 +1934,7 @@
         // A different theme than it was drawn in: restyled, and the view reloaded in it.
         progressModal.style.textContent = progressModalCss(theme);
         progressModal.loadedTheme = theme;
-        progressModal.frame.src = `${runtime.getURL("progress-card.html")}?embed&theme=${theme}`;
+        progressModal.frame.src = `${runtime.getURL("progress-card.html")}?embed&theme=${theme}&tab=${progressModal.tab}`;
       }
       p.menu.hidden = true;
       progressModal.backdrop.hidden = false;

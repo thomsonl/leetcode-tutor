@@ -1,0 +1,303 @@
+// The Companies tab of the options page: pick a company, then see the
+// problems it is known to ask, most asked first.
+//
+// The data is the daily snapshot in shared/company-data.js (built by
+// company-data/build.mjs), fetched one company at a time and cached for a day.
+// Icons are letter tiles drawn here, not company logos: no image is loaded
+// from anywhere, and no trademark is copied.
+//
+// An ES module like changelog.js, loaded by settings.html.
+
+import { COMPANY_DATA_BASE, createCompanyData } from './shared/company-data.js';
+import { SOLVED_KEY, normalizeSolved } from './shared/solved.js';
+
+// The company opened last, so the popup can start on its list.
+export const LAST_COMPANY_KEY = 'lastCompany';
+
+const api = typeof browser !== 'undefined' ? browser : chrome;
+
+// The grid before anything is typed: well known companies, in this order,
+// when the snapshot has them (leetbot calls Meta "facebook").
+export const FEATURED = [
+  'google', 'facebook', 'amazon', 'apple', 'microsoft', 'netflix', 'bloomberg', 'uber',
+  'adobe', 'oracle', 'linkedin', 'tiktok', 'airbnb', 'salesforce', 'goldman-sachs', 'nvidia',
+  'stripe', 'databricks', 'tesla', 'snapchat', 'pinterest', 'doordash', 'paypal', 'atlassian',
+];
+const DISPLAY_NAMES = { facebook: 'Meta' };
+const MAX_SEARCH_RESULTS = 48;
+
+export const displayName = (company) => DISPLAY_NAMES[company.slug] || company.name;
+
+// The companies the grid shows: the featured ones when nothing is typed, else
+// every company whose name (or the name it is shown under) holds the text.
+export function visibleCompanies(companies, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) {
+    const bySlug = new Map(companies.map((c) => [c.slug, c]));
+    return { list: FEATURED.map((slug) => bySlug.get(slug)).filter(Boolean), more: 0 };
+  }
+  const hits = companies.filter((c) => displayName(c).toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.slug.includes(q));
+  hits.sort((a, b) => {
+    const as = displayName(a).toLowerCase().startsWith(q) ? 0 : 1;
+    const bs = displayName(b).toLowerCase().startsWith(q) ? 0 : 1;
+    return as - bs || displayName(a).localeCompare(displayName(b));
+  });
+  return { list: hits.slice(0, MAX_SEARCH_RESULTS), more: Math.max(0, hits.length - MAX_SEARCH_RESULTS) };
+}
+
+const LEVEL_RANK = { E: 0, M: 1, H: 2 };
+export const LEVEL_NAME = { E: 'Easy', M: 'Medium', H: 'Hard' };
+export const LEVEL_SHORT = { E: 'Easy', M: 'Med.', H: 'Hard' };
+
+// Sorts problems by `key` ('frequency' or 'difficulty') in `dir` ('desc' or
+// 'asc'). A tie falls to the other key in its natural order (most asked
+// first, easiest first), and a tie after that to the problem number.
+export function sortProblems(problems, key, dir) {
+  const sign = dir === 'asc' ? 1 : -1;
+  const byFreq = (a, b) => b.frequency - a.frequency;
+  const byLevel = (a, b) => LEVEL_RANK[a.difficulty] - LEVEL_RANK[b.difficulty];
+  const first = key === 'difficulty' ? (a, b) => sign * byLevel(a, b) : (a, b) => sign * -byFreq(a, b);
+  const second = key === 'difficulty' ? byFreq : byLevel;
+  return [...problems].sort((a, b) => first(a, b) || second(a, b) || a.id - b.id);
+}
+
+// Ten small bars, filled in proportion to how often the company asks it.
+export const filledTicks = (frequency) => Math.max(1, Math.min(10, Math.ceil(frequency / 10)));
+
+// A stable color for a company's letter tile, from its slug.
+export function tileHue(slug) {
+  let n = 0;
+  for (const ch of slug) n = (n * 31 + ch.charCodeAt(0)) % 360;
+  return n;
+}
+export function initials(name) {
+  const words = String(name).replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
+}
+
+function h(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (value === false || value === null || value === undefined) continue;
+    if (name === 'class') node.className = value;
+    else if (name === 'text') node.textContent = value;
+    else node.setAttribute(name, value === true ? '' : value);
+  }
+  for (const child of children) {
+    if (child === null || child === undefined || child === false) continue;
+    node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+  }
+  return node;
+}
+
+let data = null;
+let panelNode = null;
+let state = { view: 'grid', query: '', slug: null, sort: { key: 'frequency', dir: 'desc' } };
+let index = null;
+let company = null;
+let solved = {};
+let notice = '';
+
+function companyData() {
+  data ||= createCompanyData({
+    fetch: (url, init) => fetch(url, init),
+    storage: api.storage.local,
+    base: COMPANY_DATA_BASE,
+    log: (m) => console.warn(`MyLeet: ${m}`),
+  });
+  return data;
+}
+
+const when = (ms) => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+function render() {
+  if (!panelNode) return;
+  panelNode.replaceChildren(state.view === 'list' ? listView() : gridView());
+}
+
+function message(text, { error = false, retry = null } = {}) {
+  return h(
+    'section',
+    { class: 'card' },
+    h('p', { class: error ? 'result' : 'help', 'data-kind': error ? 'error' : null, role: error ? 'alert' : 'status', text }),
+    retry ? h('button', { type: 'button', class: 'btn', id: 'companies-retry', text: 'Try again' }) : null
+  );
+}
+
+function credit() {
+  return h('p', { class: 'help companies-credit' }, 'Company data from ', h('a', { href: 'https://leetbot.org/', target: '_blank', rel: 'noopener noreferrer', text: 'leetbot.org' }), ', updated daily.');
+}
+
+// ---- the grid of companies ----------------------------------------------------
+
+function gridView() {
+  const wrap = h('div', { class: 'companies' });
+  const search = h('input', {
+    type: 'search', id: 'company-search', class: 'company-search', placeholder: 'Search companies', 'aria-label': 'Search companies', autocomplete: 'off', spellcheck: 'false', value: state.query,
+  });
+  search.addEventListener('input', () => {
+    state.query = search.value;
+    const caret = search.selectionStart;
+    drawGrid(wrap.querySelector('.company-grid-box'));
+    search.setSelectionRange(caret, caret);
+  });
+  const box = h('div', { class: 'company-grid-box' });
+  wrap.append(search, box, credit());
+  drawGrid(box);
+  return wrap;
+}
+
+function drawGrid(box) {
+  box.replaceChildren();
+  if (!index) {
+    box.append(message('Loading companies...'));
+    return;
+  }
+  const { list, more } = visibleCompanies(index.companies, state.query);
+  if (!list.length) {
+    box.append(h('p', { class: 'help', text: state.query ? `No company matches "${state.query.trim()}".` : 'No companies to show yet.' }));
+    return;
+  }
+  const grid = h('div', { class: 'company-grid', role: 'list' });
+  for (const c of list) {
+    const name = displayName(c);
+    const tile = h('span', { class: 'company-tile', 'aria-hidden': 'true', text: initials(name), style: `--hue:${tileHue(c.slug)}` });
+    const button = h('button', { type: 'button', class: 'company', 'data-slug': c.slug, 'aria-label': `${name}, ${c.count} problems` }, tile, h('span', { class: 'company-name', text: name }));
+    button.addEventListener('click', () => openCompany(c.slug));
+    grid.append(h('div', { role: 'listitem' }, button));
+  }
+  box.append(grid);
+  if (more) box.append(h('p', { class: 'help', text: `${more} more match. Keep typing to narrow it down.` }));
+}
+
+// ---- one company's problems ---------------------------------------------------
+
+function listView() {
+  const wrap = h('div', { class: 'companies' });
+  const back = h('button', { type: 'button', class: 'btn company-back', id: 'companies-back', text: 'All companies' });
+  back.addEventListener('click', () => {
+    state.view = 'grid';
+    state.slug = null;
+    render();
+    const search = document.getElementById('company-search');
+    if (search) search.focus();
+  });
+  if (!company) {
+    wrap.append(back, message(notice || 'Loading problems...', { error: Boolean(notice), retry: Boolean(notice) }));
+    wrap.querySelector('#companies-retry')?.addEventListener('click', () => openCompany(state.slug));
+    return wrap;
+  }
+  const timeframe = company.data.timeframes.all || Object.values(company.data.timeframes)[0];
+  const name = displayName({ slug: company.data.slug, name: company.data.name });
+  const head = h(
+    'div',
+    { class: 'company-head' },
+    back,
+    h('div', {}, h('h2', { class: 'company-title', text: name }), h('p', { class: 'help', text: `${timeframe.length} problems, most asked first` }))
+  );
+  const sortBar = h('div', { class: 'sort-bar', role: 'group', 'aria-label': 'Sort problems' });
+  for (const [key, label] of [['frequency', 'Frequency'], ['difficulty', 'Difficulty']]) {
+    const on = state.sort.key === key;
+    const arrow = on ? (state.sort.dir === 'desc' ? ' ↓' : ' ↑') : '';
+    const b = h('button', { type: 'button', class: 'sort-btn', 'data-sort': key, 'aria-pressed': String(on), text: label + arrow });
+    b.addEventListener('click', () => {
+      state.sort = on ? { key, dir: state.sort.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'frequency' ? 'desc' : 'asc' };
+      render();
+      document.querySelector(`.sort-btn[data-sort="${key}"]`)?.focus();
+    });
+    sortBar.append(b);
+  }
+  const rows = sortProblems(timeframe, state.sort.key, state.sort.dir).map((p) => problemRow(p));
+  wrap.append(head, sortBar, h('ul', { class: 'problem-list' }, ...rows));
+  if (company.stale) wrap.append(h('p', { class: 'help', text: `Could not refresh, showing the copy saved on ${when(company.fetchedAt)}.` }));
+  wrap.append(credit());
+  return wrap;
+}
+
+function problemRow(p) {
+  const done = Boolean(solved[p.slug]);
+  const ticks = h('span', { class: 'ticks', role: 'img', 'aria-label': `Asked often: ${filledTicks(p.frequency)} out of 10` });
+  const lit = filledTicks(p.frequency);
+  for (let i = 0; i < 10; i += 1) ticks.append(h('span', { class: i < lit ? 'tick on' : 'tick' }));
+  const link = h('a', { class: 'problem-link', href: `https://leetcode.com/problems/${p.slug}/`, target: '_blank', rel: 'noopener noreferrer' },
+    h('span', { class: 'problem-check', 'aria-hidden': 'true', text: done ? '✓' : '' }),
+    h('span', { class: 'problem-title', text: `${p.id}. ${p.title}` }),
+    h('span', { class: 'problem-level', 'data-level': LEVEL_NAME[p.difficulty], text: LEVEL_SHORT[p.difficulty] }),
+    ticks
+  );
+  link.setAttribute('aria-label', `${p.id}. ${p.title}, ${LEVEL_NAME[p.difficulty]}${done ? ', solved' : ''}`);
+  return h('li', {}, link);
+}
+
+// ---- loading ------------------------------------------------------------------
+
+async function openCompany(slug) {
+  try {
+    await api.storage.local.set({ [LAST_COMPANY_KEY]: slug });
+  } catch {
+    // remembering it is a convenience
+  }
+  state.view = 'list';
+  state.slug = slug;
+  company = null;
+  notice = '';
+  render();
+  const res = await companyData().company(slug);
+  if (state.slug !== slug) return;
+  if (res.ok) company = res;
+  else notice = res.error;
+  render();
+}
+
+async function readSolved() {
+  try {
+    const stored = await api.storage.local.get([SOLVED_KEY]);
+    solved = normalizeSolved(stored[SOLVED_KEY]);
+  } catch {
+    solved = {};
+  }
+}
+
+let started = false;
+
+// Draws the tab into `panel`. Called each time the tab opens: the solved marks
+// are read again, and the company list is refreshed when it is a day old.
+// `defaultToLast` (the popup on the problem page): the first time, open the
+// company looked at last instead of the grid.
+export async function showCompanies(panel, { defaultToLast = false } = {}) {
+  panelNode = panel;
+  await readSolved();
+  if (!index) {
+    state = { ...state, view: 'grid' };
+    render();
+    const res = await companyData().companies();
+    if (!res.ok) {
+      panel.replaceChildren(message(res.error, { error: true, retry: true }));
+      panel.querySelector('#companies-retry').addEventListener('click', () => showCompanies(panel));
+      return;
+    }
+    index = res.data;
+  }
+  if (defaultToLast && !started) {
+    started = true;
+    try {
+      const stored = await api.storage.local.get([LAST_COMPANY_KEY]);
+      const slug = stored[LAST_COMPANY_KEY];
+      if (index.companies.some((c) => c.slug === slug)) return void (await openCompany(slug));
+    } catch {
+      // fall through to the grid
+    }
+  }
+  started = true;
+  render();
+}
+
+if (api.storage && api.storage.onChanged) {
+  api.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && SOLVED_KEY in changes) {
+      solved = normalizeSolved(changes[SOLVED_KEY].newValue);
+      if (state.view === 'list' && company) render();
+    }
+  });
+}

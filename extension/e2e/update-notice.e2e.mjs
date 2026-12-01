@@ -98,7 +98,7 @@ try {
       settingsHidden: document.getElementById('panel-settings').hidden,
       text: document.getElementById('panel-changelog').textContent,
     }))()`);
-    check(ui.tabs === 'Progress | Settings | Changelog*', ui.tabs);
+    check(ui.tabs === 'Problem Sets | Companies | Settings | Changelog*', ui.tabs);
     check(ui.sub === "What's new" && ui.version === `Version ${manifest.version}`, JSON.stringify(ui));
     const shipped = changelog.releases.filter((r) => r.version <= manifest.version).map((r) => r.version);
     check(JSON.stringify(ui.releases.map((r) => r.split(' ')[0])) === JSON.stringify(shipped), `releases ${ui.releases} vs ${shipped}`);

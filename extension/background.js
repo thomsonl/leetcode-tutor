@@ -398,7 +398,7 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // The Tutor panel's "See your progress" link: the options page on its
   // Progress tab (an extension page of its own, so no permission is needed).
   if (message && message.type === "lc-tutor:open-progress") {
-    openOurPage("progress");
+    openOurPage(message.tab === "companies" ? "companies" : "progress");
     return undefined;
   }
   // The Progress tab's "Sync from LeetCode": ask an open problem tab (it is
