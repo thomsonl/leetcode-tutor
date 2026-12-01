@@ -3,15 +3,16 @@
 //
 // The data is the daily snapshot in shared/company-data.js (built by
 // company-data/build.mjs), fetched one company at a time and cached for a day.
-// A company's tile is its logo when one is bundled (company-icons/, listed in
-// shared/company-icon-map.js, see company-icons/NOTICE.md) and its letters
-// otherwise. Every image is a file of the extension: nothing is loaded from
+// A company's tile is its own site icon when one is bundled (company-icons/official/,
+// shared/company-official-icons.js), else its Simple Icons logo (company-icons/,
+// shared/company-icon-map.js, see NOTICE.md there), else its letters. Every image is a file of the extension: nothing is loaded from
 // the internet, so no logo service learns what you look at.
 //
 // An ES module like changelog.js, loaded by settings.html.
 
 import { COMPANY_DATA_BASE, createCompanyData } from './shared/company-data.js';
 import { COMPANY_ICONS } from './shared/company-icon-map.js';
+import { OFFICIAL_ICONS } from './shared/company-official-icons.js';
 import { SOLVED_KEY, normalizeSolved } from './shared/solved.js';
 
 // The company opened last, so the popup can start on its list.
@@ -81,8 +82,13 @@ export function initials(name) {
 
 // The tile for a company: its bundled logo on the brand's color, else letters.
 export function companyTile(slug, name, extraClass = '') {
-  const bg = COMPANY_ICONS[slug];
   const cls = `company-tile${extraClass ? ` ${extraClass}` : ''}`;
+  // The company's own icon, unmodified, first: filling the tile when it is an opaque square, else on a white tile.
+  const official = OFFICIAL_ICONS[slug];
+  if (official) {
+    return h('span', { class: `${cls} official ${official}`, 'aria-hidden': 'true' }, h('img', { src: `company-icons/official/${slug}.png`, alt: '' }));
+  }
+  const bg = COMPANY_ICONS[slug];
   if (bg) return h('span', { class: `${cls} has-logo`, 'aria-hidden': 'true', style: `background:#${bg}` }, h('img', { src: `company-icons/${slug}.svg`, alt: '', width: '28', height: '28' }));
   return h('span', { class: cls, 'aria-hidden': 'true', text: initials(name), style: `--hue:${tileHue(slug)}` });
 }
