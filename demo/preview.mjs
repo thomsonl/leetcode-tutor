@@ -5,6 +5,7 @@
 //   node demo/preview.mjs                 manual pace: Enter starts each scene
 //   node demo/preview.mjs --auto          every scene waits its speaking time
 //   node demo/preview.mjs --scene=optimal,progress   only those scenes
+//   node demo/preview.mjs --shots=DIR     also save 1280x800 store screenshots into DIR
 //   node demo/preview.mjs --headless      no window (smoke test of the extension pages)
 //
 // It drives the REAL leetcode.com in its own profile (demo/.profile, gitignored),
@@ -42,6 +43,23 @@ process.once('SIGINT', async () => {
 });
 
 let page = null;
+
+// Saves a 1280x800 PNG of `target` (the store's screenshot size) when --shots
+// is given. The page is laid out at that size for the capture only, then put
+// back, so the recording is not disturbed for more than a moment.
+async function shot(target, name) {
+  if (!opts.shots) return;
+  fs.mkdirSync(opts.shots, { recursive: true });
+  await target.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await target.send('Emulation.setScrollbarsHidden', { hidden: true });
+  await sleep(700);
+  const { data } = await target.send('Page.captureScreenshot', { format: 'png' });
+  await target.send('Emulation.setScrollbarsHidden', { hidden: false });
+  await target.send('Emulation.clearDeviceMetricsOverride');
+  const file = path.join(opts.shots, `${name}.png`);
+  fs.writeFileSync(file, Buffer.from(data, 'base64'));
+  console.log(`  saved ${file}`);
+}
 
 // ---- the real page ----------------------------------------------------------
 
@@ -171,6 +189,7 @@ const play = {
     await waitForTutor({ minMs: 1000 });
     await openTutorTab();
     await sleep(6000);
+    await shot(page, 'shot-1-tutor-reply');
   },
   ask: async () => {
     for (const question of QUESTIONS) {
@@ -178,6 +197,7 @@ const play = {
       await waitForTutor();
       await sleep(1500);
     }
+    await shot(page, 'shot-2-hint');
   },
   optimal: async () => {
     await typeCode(OPTIMAL);
@@ -185,20 +205,26 @@ const play = {
     await submit();
     await waitForTutor({ minMs: 6000 });
     await sleep(5000);
+    await shot(page, 'shot-3-accepted-next-problem');
   },
   progress: async () => {
     // The panel's graph button opens the progress popup, as a user would.
     const popup = await page
       .eval(`(() => { const b = ${HOST}.shadowRoot.querySelector('.progress-open'); if (!b) return false; b.click(); return true; })()`)
       .catch(() => false);
-    if (popup) await sleep(5000);
+    if (popup) {
+      await sleep(5000);
+      await shot(page, 'shot-4-progress-popup');
+    }
     const tab = await openExtensionPage('#progress');
     await sleep(1500);
+    await shot(tab, 'shot-5-progress-page');
     await slowScroll(tab, 6);
   },
   settings: async () => {
     const tab = await openExtensionPage('');
     await sleep(1500);
+    await shot(tab, 'shot-6-settings');
     await slowScroll(tab, 12);
   },
 };

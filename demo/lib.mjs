@@ -9,11 +9,12 @@ const dim = (s) => (process.stdout.isTTY ? `\x1b[2m${s}\x1b[0m` : s);
 const bold = (s) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
 
 export function parseArgs(argv) {
-  const opts = { pace: 'manual', only: null, platform: 'both', headless: false, help: false };
+  const opts = { pace: 'manual', only: null, platform: 'both', shots: null, headless: false, help: false };
   for (const a of argv) {
     if (a === '--auto') opts.pace = 'auto';
     else if (a === '--headless') opts.headless = true;
     else if (a === '--help' || a === '-h') opts.help = true;
+    else if (a.startsWith('--shots=')) opts.shots = a.slice('--shots='.length);
     else if (a.startsWith('--platform=')) opts.platform = a.slice('--platform='.length);
     else if (a.startsWith('--scene=')) opts.only = a.slice('--scene='.length).split(',');
     else throw new Error(`unknown option ${a}`);

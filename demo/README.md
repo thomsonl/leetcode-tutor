@@ -35,6 +35,17 @@ Before a take, clear the problem's old Tutor chat (switch to another problem and
 The brute force is wrong on purpose: its inner loop starts at `i`, so one number can be used twice, and `[3, 2, 4]` with target `6` fails.
 That gives the Tutor a concrete failing input to point at, which a correct brute force would not (LeetCode accepts O(n^2) for Two Sum).
 
+## Store screenshots from the same run
+
+```sh
+node demo/preview.mjs --shots=extension/store-assets/new
+```
+
+Saves 1280x800 PNGs (the store's size, scrollbars hidden) at the best moment of each scene: the Tutor's reply to the wrong answer, the hint, the accepted card with the suggested next problem, the progress popup, the Progress page and Settings.
+Pick the four to upload and copy them over the old `shot-*.png`.
+The Interviewer screenshot is not in the script: switch the Tutor tab to Interviewer by hand and capture it, or take it from the video.
+Frames grabbed from a screen recording work too, but they come out at the window's size, not 1280x800.
+
 ## Installation preview: `install-preview.mjs`
 
 A teleprompter for recording a fresh install the way a user does it, from the Chrome Web Store, in five scenes: the listing, Add to Chrome, pick a model, the helper command (subscriptions only, shown on both Linux and Windows), open a problem.
