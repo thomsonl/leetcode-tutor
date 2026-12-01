@@ -57,6 +57,12 @@ test('a broad search is capped and says how many more match', () => {
   assert.equal(more, 32);
 });
 
+test('a company with no problems is never listed, in the grid or in a search', () => {
+  const companies = [{ slug: 'google', name: 'Google', count: 3 }, { slug: 'empty-co', name: 'Empty Co', count: 0 }];
+  assert.deepEqual(visibleCompanies(companies, '').list.map((c) => c.slug), ['google']);
+  assert.deepEqual(visibleCompanies(companies, 'empty').list, []);
+});
+
 test('ticks, initials and hues', () => {
   assert.equal(filledTicks(100), 10);
   assert.equal(filledTicks(0.4), 1);

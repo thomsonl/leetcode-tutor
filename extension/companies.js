@@ -38,7 +38,9 @@ export const displayName = (company) => DISPLAY_NAMES[company.slug] || company.n
 
 // The companies the grid shows: the featured ones when nothing is typed, else
 // every company whose name (or the name it is shown under) holds the text.
-export function visibleCompanies(companies, query) {
+export function visibleCompanies(allCompanies, query) {
+  // A company with no problems has nothing to show, so it is never listed.
+  const companies = allCompanies.filter((c) => c.count >= 1);
   const q = String(query || '').trim().toLowerCase();
   if (!q) {
     // The well known ones first, then the companies with the most problems, as many as a big screen could show;

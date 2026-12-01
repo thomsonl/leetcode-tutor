@@ -36,7 +36,7 @@ export function validateIndex(raw) {
   if (!raw || raw.schema !== SCHEMA || !Array.isArray(raw.companies)) return null;
   const companies = [];
   for (const c of raw.companies) {
-    if (c && SLUG.test(c.slug) && text(c.name, 80) && Number.isInteger(c.count) && c.count >= 0) companies.push({ slug: c.slug, name: c.name, count: c.count });
+    if (c && SLUG.test(c.slug) && text(c.name, 80) && Number.isInteger(c.count) && c.count >= 1) companies.push({ slug: c.slug, name: c.name, count: c.count });
   }
   return companies.length ? { schema: SCHEMA, generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : null, companies } : null;
 }

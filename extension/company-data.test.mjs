@@ -20,7 +20,8 @@ function setup({ routes = {}, now = { t: 1000 } } = {}) {
   return { data, calls, store, now };
 }
 
-test('validateIndex drops companies with an unsafe slug and rejects another schema', () => {
+test('validateIndex drops companies with an unsafe slug or no problems and rejects another schema', () => {
+  assert.deepEqual(validateIndex({ ...index, companies: [...index.companies, { slug: 'empty', name: 'Empty', count: 0 }] }).companies.map((c) => c.slug), ['google']);
   assert.deepEqual(validateIndex(index).companies.map((c) => c.slug), ['google']);
   assert.equal(validateIndex({ ...index, schema: 2 }), null);
   assert.equal(validateIndex({ schema: 1, companies: [] }), null);
