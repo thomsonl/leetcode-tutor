@@ -281,7 +281,7 @@ try {
   await scenario('the Prompts card shows the default tutor prompt, with nothing to save or reset', async () => {
     const ui = await promptUi();
     check(ui.text === DEFAULT_PROMPTS.tutor, 'the editor holds the default tutor prompt');
-    check(ui.state === 'Default prompt' && !ui.save && !ui.reset, JSON.stringify(ui));
+    check(ui.state === '' && !ui.save && !ui.reset, JSON.stringify(ui));
     check(ui.tabs === 'Tutor* | Interviewer', ui.tabs);
     check(await settings.eval(`!document.querySelector('.prompt-fixed')`), 'no fixed-rules section is shown');
     await settings.eval(`document.getElementById('prompts-card').scrollIntoView({ block: 'start' })`);
@@ -317,7 +317,7 @@ try {
     await settings.eval(`document.getElementById('prompt-reset').click()`);
     await settings.waitFor(`document.getElementById('prompt-result').textContent.startsWith('Reset.')`, { what: 'the reset' });
     const ui = await promptUi();
-    check(ui.text === DEFAULT_PROMPTS.tutor && ui.state === 'Default prompt' && !ui.save && !ui.reset, JSON.stringify(ui));
+    check(ui.text === DEFAULT_PROMPTS.tutor && ui.state === '' && !ui.save && !ui.reset, JSON.stringify(ui));
     check((await stored()).prompts.tutor === null, 'stored as the default again');
     await page.send('Page.bringToFront');
     await page.eval(`window.__send('and now?')`);

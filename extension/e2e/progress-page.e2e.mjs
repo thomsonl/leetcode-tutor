@@ -85,7 +85,7 @@ try {
       connection: getComputedStyle(document.getElementById('connection')).display,
     })`);
     check(m.settingsSelected === 'false' && m.progressSelected === 'true' && m.settingsHidden, `tabs: ${JSON.stringify(m)}`);
-    check(m.sub === 'Your NeetCode 150 progress' && m.connection === 'none', `header: ${JSON.stringify(m)}`);
+    check(m.sub === 'Your NeetCode 150 progress' && m.connection !== 'none', `header: ${JSON.stringify(m)}`);
     check(m.total === '11 / 150 solved', `total (the problem off the roadmap does not count): ${m.total}`);
     const easy = NEETCODE_150.topics.flatMap((t) => t.problems).filter((p) => p.difficulty === 'Easy');
     // No separate Easy / Medium / Hard row: the one bar carries it (tooltips, accessible name).
@@ -359,7 +359,7 @@ try {
     // On to the Changelog, then round to Progress again.
     await key(page, 'ArrowRight');
     const log = await page.eval(`({ hash: location.hash, focus: document.activeElement.id, panel: !document.getElementById('panel-changelog').hidden, settings: document.getElementById('panel-settings').hidden, progress: document.getElementById('panel-progress').hidden, sub: document.getElementById('page-sub').textContent, conn: getComputedStyle(document.getElementById('connection')).display, tabindex: ['settings', 'progress', 'changelog'].map((t) => document.getElementById('tab-' + t).tabIndex) })`);
-    check(log.hash === '#changelog' && log.focus === 'tab-changelog' && log.panel && log.settings && log.progress && log.sub === "What's new" && log.conn === 'none', JSON.stringify(log));
+    check(log.hash === '#changelog' && log.focus === 'tab-changelog' && log.panel && log.settings && log.progress && log.sub === "What's new" && log.conn === 'flex', JSON.stringify(log));
     check(JSON.stringify(log.tabindex) === '[-1,-1,0]', `roving tabindex: ${log.tabindex}`);
     await key(page, 'ArrowRight');
     check(await page.eval(`location.hash === '#progress' && !document.getElementById('panel-progress').hidden`), 'round to Progress');

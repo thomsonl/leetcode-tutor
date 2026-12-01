@@ -64,7 +64,7 @@ try {
   assert.equal(await options.eval(`document.getElementById('localMaxHistoryTurns').value`), '3');
   assert.match(await options.eval(`document.getElementById('connection-text').textContent`), /Tutor running in the browser: Local model, qwen3:8b/);
   // Nothing the update added changes what the tutor does until the student chooses: the Tutor prompt, as shipped.
-  assert.match(await options.eval(`document.getElementById('prompts-body').textContent`), /Default prompt/);
+  assert.doesNotMatch(await options.eval(`document.getElementById('prompts-body').textContent`), /Default prompt|Guides you|mock interviewer/);
 
   const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
   assert.equal(stored.tutorSecrets.openai, OLD.tutorSecrets.openai, 'the saved API key');

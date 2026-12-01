@@ -200,9 +200,8 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 .prompt-tab { position: relative; z-index: 1; height: 28px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 500 14px/20px inherit; font-family: inherit; cursor: pointer; transition: color 0.5s ease; }
 .prompt-tab[aria-pressed="true"] { color: var(--text); cursor: default; }
 @media (prefers-reduced-motion: reduce) { .prompt-thumb, .prompt-tab { transition: none; } }
-.prompt-intro { margin: 12px 0 8px; color: var(--muted); }
 .prompt-text {
-  display: block; width: 100%; min-height: 320px; padding: 10px 12px; resize: vertical;
+  display: block; width: 100%; min-height: 320px; margin-top: 12px; padding: 10px 12px; resize: vertical;
   border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text);
   font: 400 13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; tab-size: 2;
 }

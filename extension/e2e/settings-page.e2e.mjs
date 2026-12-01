@@ -187,6 +187,21 @@ const until = async (check, what, ms = 10000) => {
 // row yet the header names it ("Not saved yet: Claude subscription").
 const selectedProvider = (page) => page.eval(`(() => { const meta = document.querySelector('#profiles .profile[data-default] .profile-meta'); return meta ? meta.textContent.split(' · ')[0] : document.getElementById('connection-text').textContent.replace(/^[^:]*: /, '').split(',')[0]; })()`);
 
+await scenario('browser runtime, first run: choosing a subscription provider to add hides the local server fields and Test connection', null, async (page) => {
+  await page.eval(`(() => { if (!document.getElementById('add-provider')) document.getElementById('add-toggle').click(); })()`);
+  await page.waitFor(`document.getElementById('add-provider')`, { what: 'the add form' });
+  const pick = (provider) => page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const fieldsShown = () => page.eval(`({ url: Boolean(document.getElementById('local-baseUrl')), ctx: Boolean(document.getElementById('local-contextTokens')), key: Boolean(document.getElementById('local-apiKey')), test: !document.getElementById('test').closest('.actions').hidden })`);
+  await pick('local');
+  assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: true }, 'the local model keeps its fields');
+  await pick('claude');
+  assert.deepEqual(await fieldsShown(), { url: false, ctx: false, key: false, test: false }, 'a subscription needs none of them, nor a test');
+  await pick('chatgpt');
+  assert.deepEqual(await fieldsShown(), { url: false, ctx: false, key: false, test: false });
+  await pick('local');
+  assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: true }, 'and they come back for a local model');
+});
+
 await scenario('first run shows the historic default (Claude subscription) and the running provider', companion(), async (page) => {
   assert.equal(await selectedProvider(page), 'Claude subscription');
   // The page carries the store name (the manifest's), in its heading and tab title.
@@ -497,7 +512,7 @@ function stubServer({ status = 200 } = {}) {
   await scenario('browser runtime: with no helper, a local model is set up, tested and saved without the relay', null, async (page) => {
     assert.equal(await page.eval(`Boolean(document.getElementById('local-baseUrl'))`), true, 'the Local model fields are shown');
     assert.equal(await page.eval(`document.getElementById('helper-card').hidden`), false, 'the Helper card is always there');
-    assert.equal(await text(page, '#connection-text'), 'Not set up');
+    assert.equal(await text(page, '#connection-text'), 'Helper not set up');
     assert.equal(await page.eval(`document.getElementById('offline').hidden`), true, 'no helper warning');
     assert.match(await text(page, '#providers'), /OLLAMA_ORIGINS=chrome-extension:\/\//);
     await page.type('#local-baseUrl', model.url);

@@ -101,7 +101,6 @@
 .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
 .tab:focus-visible { outline-offset: -2px; border-radius: 4px 4px 0 0; }
 
-body[data-tab="progress"] #connection, body[data-tab="changelog"] #connection { display: none; }
 [role="tabpanel"][hidden] { display: none; }
 
 /* ---- summary ---------------------------------------------------------------- */
@@ -353,7 +352,6 @@ body.embed .drawer { width: min(560px, 100%); }
 
 /* ---- Companies tab ---------------------------------------------------------- */
 
-body[data-tab="companies"] #connection { display: none; }
 .company-search { width: 100%; box-sizing: border-box; height: 40px; padding: 0 14px; margin: 0 0 20px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: 15px/20px inherit; font-family: inherit; }
 .company-search:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .company-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }

@@ -735,7 +735,7 @@
     } else if (saved) {
       setConnection(false, "Helper offline");
     } else {
-      setConnection(false, "Not set up");
+      setConnection(false, "Helper not set up");
     }
   }
 
@@ -1095,15 +1095,24 @@
   // saved yet) survives a redraw for the same provider, such as adding a model.
   let drawnProvider = null;
 
+  // Which provider's card is drawn. Normally the selected model's. On a first run, with no model saved yet,
+  // choosing a subscription provider (Claude or ChatGPT) in the add form shows just its sign-in hint, not the
+  // local server's fields, which a subscription never needs.
+  function cardProviderNow() {
+    const addNeedsNothing = catalog[addProvider] && !catalog[addProvider].fields.some((f) => f !== "model");
+    return draftProfiles.length === 0 && addNeedsNothing ? addProvider : selected;
+  }
+
   function drawAll() {
     const fieldset = $("providers");
+    const cardProvider = cardProviderNow();
     const typed = {};
-    if (drawnProvider === selected) {
+    if (drawnProvider === cardProvider) {
       for (const el of fieldset.querySelectorAll("input[id]")) if (el.type !== "radio" && el.type !== "checkbox" && !el.disabled) typed[el.id] = el.value;
     }
     for (const node of [...fieldset.children]) if (node.tagName !== "LEGEND") node.remove();
-    if (catalog[selected]) fieldset.appendChild(providerCard(selected));
-    drawnProvider = selected;
+    if (catalog[cardProvider]) fieldset.appendChild(providerCard(cardProvider));
+    drawnProvider = cardProvider;
     for (const [elId, v] of Object.entries(typed)) {
       const el = $(elId);
       if (el && el.type !== "radio" && el.type !== "checkbox" && !el.disabled) el.value = v;
@@ -1116,7 +1125,10 @@
     // The local model's dropdown is only there while that model is selected.
     if (selected === "local" || addProvider === "local") autoFindModels("local");
     const can = usable(selected);
+    // Nothing is saved to test while only a subscription provider's sign-in hint is showing.
+    const nothingToTest = cardProvider !== selected;
     $("test").disabled = !can;
+    $("test").closest(".actions").hidden = nothingToTest;
     if (can) $("form").removeAttribute("data-disabled");
     else $("form").setAttribute("data-disabled", "");
     // Says why the rest of the form is dimmed: it waits for the helper.
@@ -1487,7 +1499,9 @@
       onchange: () => {
         addProvider = select.value;
         typeModelByHand.add = false;
-        renderAddRow();
+        // With no model saved yet, the card below follows this choice (see cardProviderNow).
+        if (draftProfiles.length === 0) render();
+        else renderAddRow();
       },
     });
     for (const id of ORDER) if (catalog[id]) select.appendChild(h("option", { value: id, text: catalog[id].label, selected: id === addProvider }));
@@ -1944,7 +1958,8 @@
     const text = promptDrafts[mode].replace(/\r\n?/g, "\n");
     const max = ext.settings.promptMaxChars;
     const dirty = text.trim() !== savedPrompt(mode).trim();
-    const state = dirty ? "Unsaved changes" : promptIsDefault(mode) ? "Default prompt" : "Edited prompt";
+    // Nothing is said about an unedited default prompt.
+    const state = dirty ? "Unsaved changes" : promptIsDefault(mode) ? "" : "Edited prompt";
     $("prompt-state").textContent = state;
     const count = $("prompt-count");
     count.textContent = `${text.length.toLocaleString()} / ${max.toLocaleString()}`;
@@ -1989,13 +2004,6 @@
     }
     tabs.style.setProperty("--i", String(Math.max(0, PROMPT_MODES.findIndex(([id]) => id === mode))));
     [...tabs.querySelectorAll(".prompt-tab")].forEach((tab, n) => tab.setAttribute("aria-pressed", String(PROMPT_MODES[n][0] === mode)));
-    const intro = h("p", {
-      class: "prompt-intro",
-      text:
-        mode === "interviewer"
-          ? "A mock interviewer."
-          : "Guides you with small hints.",
-    });
     const area = h("textarea", { id: "prompt-text", class: "prompt-text", spellcheck: "false", "aria-label": `${promptLabel(mode)} prompt`, "aria-describedby": "prompt-meta" });
     area.value = promptDrafts[mode];
     area.addEventListener("input", () => {
@@ -2011,7 +2019,7 @@
       h("button", { type: "button", id: "prompt-reset", class: "btn", text: "Reset to default", onclick: () => savePrompt(mode, true) }),
       h("p", { id: "prompt-result", class: "result", role: "status", "aria-live": "polite" })
     );
-    $("prompts-body").replaceChildren(tabs, intro, area, meta, actions);
+    $("prompts-body").replaceChildren(tabs, area, meta, actions);
     updatePromptMeta();
   }
 

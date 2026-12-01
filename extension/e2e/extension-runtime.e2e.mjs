@@ -100,7 +100,7 @@ try {
     const options = await browser.openPage('about:blank');
     await options.failFetch('http://localhost:8135/*');
     await options.send('Page.navigate', { url: `chrome-extension://${browser.extensionId}/settings.html` });
-    await options.waitFor(`document.getElementById('connection-text').textContent === 'Not set up'`, { what: 'the options page' });
+    await options.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: 'the options page' });
     await options.type('#local-baseUrl', modelUrl);
     // The model is a dropdown of what the server lists; this stub lists
     // nothing, so it is typed through "Other".

@@ -153,10 +153,10 @@ try {
     check(after === before + 1, `options pages: ${before} then ${after}`);
   });
 
-  await scenario('the options page on a first run: "Not set up", Local model picked, the real extension id in the Ollama hint', async () => {
+  await scenario('the options page on a first run: "Helper not set up", Local model picked, the real extension id in the Ollama hint', async () => {
     const options = await openOptions(browser);
     allPages.push(options);
-    await options.waitFor(`document.getElementById('connection-text').textContent === 'Not set up'`, { what: '"Not set up"' });
+    await options.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: '"Helper not set up"' });
     check(await options.eval(`!document.querySelector('#providers .provider-hint')`), 'Claude subscription (its sign-in hint) is not the first choice');
     const providers = await options.eval(`document.getElementById('providers').textContent`);
     check(providers.includes(`OLLAMA_ORIGINS=chrome-extension://${browser.extensionId}`), 'the hint does not carry this extension id');
@@ -198,7 +198,7 @@ try {
     await tab.waitFor(`window.__status() === 'Not set up'`, { what: '"Not set up" with corrupt storage' });
     const options = await openOptions(browser);
     allPages.push(options);
-    await options.waitFor(`document.getElementById('connection-text').textContent === 'Not set up'`, { what: 'the options page with corrupt storage' });
+    await options.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: 'the options page with corrupt storage' });
     const progress = await openOptions(browser, '#progress');
     allPages.push(progress);
     await progress.waitFor(`/NeetCode 150/.test(document.getElementById('panel-progress').textContent)`, { what: 'the Progress tab with corrupt storage', timeout: 10000 });
@@ -286,7 +286,7 @@ async function pickLocal(options, baseUrl) {
 try {
   const options = await openOptions(browser2);
   pages2.push(options);
-  await options.waitFor(`document.getElementById('connection-text').textContent === 'Not set up'`, { what: 'the options page' });
+  await options.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: 'the options page' });
 
   await scenario('a local model with no server running: says so, with the OLLAMA_ORIGINS fix for this extension id', async () => {
     const r = await testWith(options, () => pickLocal(options, `http://127.0.0.1:${closedPort}/v1`));

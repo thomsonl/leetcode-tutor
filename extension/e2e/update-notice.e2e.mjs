@@ -94,7 +94,7 @@ try {
       releases: [...document.querySelectorAll('.release')].map((r) => r.dataset.version + (r.querySelector('.tag') ? ' (current)' : '')),
       bullets: document.querySelectorAll('.release li').length,
       hash: location.hash,
-      connectionHidden: getComputedStyle(document.getElementById('connection')).display === 'none',
+      connectionShown: getComputedStyle(document.getElementById('connection')).display !== 'none',
       settingsHidden: document.getElementById('panel-settings').hidden,
       text: document.getElementById('panel-changelog').textContent,
     }))()`);
@@ -104,7 +104,7 @@ try {
     check(JSON.stringify(ui.releases.map((r) => r.split(' ')[0])) === JSON.stringify(shipped), `releases ${ui.releases} vs ${shipped}`);
     check(ui.releases[0].endsWith('(current)') && ui.releases.slice(1).every((r) => !r.includes('current')), ui.releases.join());
     check(!ui.releases.some((r) => r.startsWith('1.4.0')) || manifest.version >= '1.4.0', 'a release that has not shipped stays hidden');
-    check(ui.hash === '#changelog' && ui.settingsHidden && ui.connectionHidden, JSON.stringify(ui));
+    check(ui.hash === '#changelog' && ui.settingsHidden && ui.connectionShown, JSON.stringify(ui));
     check(!/[–—]/.test(ui.text) && ui.bullets > 5, 'no dashes, real content');
     // Left and right arrows, Home and End move between the three tabs.
     await page.eval(`document.getElementById('tab-changelog').focus()`);
