@@ -43,7 +43,7 @@ export const PROVIDERS = {
   },
   chatgpt: {
     label: 'ChatGPT subscription',
-    hint: 'To sign in, run codex login in a terminal. It opens your browser to sign in with ChatGPT.',
+    hint: 'To sign in, run codex login in a terminal.',
     fields: ['model'],
     requires: [],
     runtimes: ['helper'],
