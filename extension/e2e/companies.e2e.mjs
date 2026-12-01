@@ -53,6 +53,7 @@ const browser = await launch({ extensionDir: copy.dir });
 try {
   await browser.serviceWorkerEval(`chrome.storage.local.set({ solvedProblems: { 'two-sum': { at: '2026-11-01T00:00:00.000Z', count: 1 }, 'add-two-numbers': { at: '2026-11-02T00:00:00.000Z', count: 2 } } })`);
   let failDownloads = false;
+  let bigIndex = null;
   async function open(hash) {
     const page = await browser.openPage('about:blank');
     await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://raw.githubusercontent.com/*' }, { urlPattern: 'http://localhost:8135/*' }] });
@@ -60,7 +61,7 @@ try {
       const url = new URL(p.request.url);
       if (url.host === 'localhost:8135') return void (await page.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'ConnectionRefused' }));
       const name = url.pathname.split('/').pop();
-      const body = name === 'index.json' ? INDEX : name === 'google.json' ? GOOGLE : null;
+      const body = name === 'index.json' ? bigIndex || INDEX : name === 'google.json' ? GOOGLE : null;
       if (failDownloads || !body) return void (await page.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 500, responseHeaders: [], body: '' }));
       await page.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
     });
@@ -82,7 +83,7 @@ try {
     const page = await open('#companies');
     await page.waitFor(`document.querySelector('.company')`, { what: 'the grid' });
     const names = await page.eval(`[...document.querySelectorAll('.company-name')].map((n) => n.textContent).join('|')`);
-    check(names === 'Google|Meta|Amazon|Goldman Sachs', names);
+    check(names === 'Google|Meta|Amazon|Goldman Sachs|Zebra', names);
     check(await page.eval(`[...document.querySelectorAll('.company-tile img')].every((i) => i.src.startsWith('chrome-extension://') && i.naturalWidth > 0)`), 'logos are extension files and they load');
     check(await page.eval(`document.querySelector('.company[data-slug="google"] .company-tile img') !== null`), 'Google has its logo');
     await page.screenshot(path.join(shots, 'companies-grid.png'), { width: 1100, height: 700 });
@@ -135,6 +136,26 @@ try {
     await page.waitFor(`document.querySelector('.problem-link')`, { what: 'the list' });
     await page.click('#companies-back');
     await page.waitFor(`document.querySelector('.company')`, { what: 'the grid again' });
+    page.close();
+  });
+
+  await scenario('the first view holds only what fits on one screen, with no scrolling, and follows the window size', async () => {
+    await browser.serviceWorkerEval(`chrome.storage.local.remove('companyDataCache')`);
+    bigIndex = { schema: 1, source: 'leetbot.org', generatedAt: null, companies: Array.from({ length: 150 }, (_, i) => ({ slug: `co-${i}`, name: `Company ${i}`, count: 150 - i })) };
+    const page = await open('#companies');
+    await page.waitFor(`document.querySelectorAll('.company').length > 0`, { what: 'the grid' });
+    const metrics = () => page.eval(`({ n: document.querySelectorAll('.company').length, scroll: document.scrollingElement.scrollHeight - window.innerHeight })`);
+    const small = await metrics();
+    check(small.n > 0 && small.n < 150 && small.scroll <= 1, `fits one screen at 900 high: ${JSON.stringify(small)}`);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 1500, deviceScaleFactor: 1, mobile: false });
+    await page.waitFor(`document.querySelectorAll('.company').length > ${small.n}`, { what: 'more tiles on a taller window' });
+    const tall = await metrics();
+    check(tall.scroll <= 1, `still no scrolling when taller: ${JSON.stringify(tall)}`);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 600, deviceScaleFactor: 1, mobile: false });
+    await page.waitFor(`document.querySelectorAll('.company').length < ${tall.n}`, { what: 'fewer tiles on a shorter window' });
+    check((await metrics()).scroll <= 1, 'no scrolling when shorter');
+    await page.screenshot(path.join(shots, 'companies-fit.png'), { width: 1100, height: 900 });
+    bigIndex = null;
     page.close();
   });
 

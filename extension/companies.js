@@ -29,6 +29,7 @@ export const FEATURED = [
 ];
 const DISPLAY_NAMES = { facebook: 'Meta' };
 const MAX_SEARCH_RESULTS = 48;
+const MAX_DEFAULT_CANDIDATES = 120;
 
 export const displayName = (company) => DISPLAY_NAMES[company.slug] || company.name;
 
@@ -37,8 +38,13 @@ export const displayName = (company) => DISPLAY_NAMES[company.slug] || company.n
 export function visibleCompanies(companies, query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) {
+    // The well known ones first, then the companies with the most problems, as many as a big screen could show;
+    // the grid then keeps only what fits on one screen (see fitToScreen).
     const bySlug = new Map(companies.map((c) => [c.slug, c]));
-    return { list: FEATURED.map((slug) => bySlug.get(slug)).filter(Boolean), more: 0 };
+    const featured = FEATURED.map((slug) => bySlug.get(slug)).filter(Boolean);
+    const shown = new Set(featured.map((c) => c.slug));
+    const rest = companies.filter((c) => !shown.has(c.slug)).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    return { list: [...featured, ...rest].slice(0, MAX_DEFAULT_CANDIDATES), more: 0 };
   }
   const hits = companies.filter((c) => displayName(c).toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.slug.includes(q));
   hits.sort((a, b) => {
@@ -131,6 +137,8 @@ const when = (ms) => new Date(ms).toLocaleDateString(undefined, { year: 'numeric
 function render() {
   if (!panelNode) return;
   panelNode.replaceChildren(state.view === 'list' ? listView() : gridView());
+  const grid = state.view === 'grid' && !state.query.trim() ? panelNode.querySelector('.company-grid') : null;
+  if (grid) fitToScreen(grid, [...grid.children]);
 }
 
 function message(text, { error = false, retry = null } = {}) {
@@ -177,16 +185,44 @@ function drawGrid(box) {
     return;
   }
   const grid = h('div', { class: 'company-grid', role: 'list' });
+  const items = [];
   for (const c of list) {
     const name = displayName(c);
     const tile = companyTile(c.slug, name);
     const button = h('button', { type: 'button', class: 'company', 'data-slug': c.slug, 'aria-label': `${name}, ${c.count} problems` }, tile, h('span', { class: 'company-name', text: name }));
     button.addEventListener('click', () => openCompany(c.slug));
-    grid.append(h('div', { role: 'listitem' }, button));
+    const item = h('div', { role: 'listitem' }, button);
+    items.push(item);
+    grid.append(item);
   }
   box.append(grid);
   if (more) box.append(h('p', { class: 'help', text: `${more} more match. Keep typing to narrow it down.` }));
+  // Measured once it is on the page (a grid built off screen has no size yet).
+  if (box.isConnected && !state.query.trim()) fitToScreen(grid, items);
 }
+
+// The first view shows only what a screen can show, with no scrolling: rows are
+// dropped from the end until the page fits the window (the credit line below the
+// grid counts), so a taller window shows more and a shorter one fewer.
+function fitToScreen(grid, items) {
+  const overflow = () => document.scrollingElement.scrollHeight - window.innerHeight;
+  // Drop whole rows from the end until the page no longer scrolls.
+  while (grid.children.length > 1 && overflow() > 0) {
+    const last = grid.lastElementChild;
+    const top = last.getBoundingClientRect().top;
+    while (grid.lastElementChild && Math.abs(grid.lastElementChild.getBoundingClientRect().top - top) < 2 && grid.children.length > 1) grid.lastElementChild.remove();
+  }
+}
+
+let resizeTimer = null;
+if (typeof window !== 'undefined') window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (state.view !== 'grid' || state.query.trim() || !index || !panelNode) return;
+    const box = panelNode.querySelector('.company-grid-box');
+    if (box) drawGrid(box);
+  }, 120);
+});
 
 // ---- one company's problems ---------------------------------------------------
 

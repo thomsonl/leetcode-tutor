@@ -33,10 +33,11 @@ test('sorting does not change the list it was given', () => {
   assert.deepEqual(ids(list), [2, 1]);
 });
 
-test('the grid shows the featured companies that exist, in order, and Meta under its own name', () => {
+test('the grid starts with the featured companies that exist, in order, then the rest by problem count, and Meta under its own name', () => {
   const companies = [{ slug: 'amazon', name: 'Amazon', count: 5 }, { slug: 'facebook', name: 'Facebook', count: 5 }, { slug: 'zzz', name: 'Zzz', count: 1 }, { slug: 'google', name: 'Google', count: 9 }];
   const { list, more } = visibleCompanies(companies, '');
-  assert.deepEqual(list.map((c) => c.slug), ['google', 'facebook', 'amazon']);
+  // The featured ones in order, then the rest by problem count.
+  assert.deepEqual(list.map((c) => c.slug), ['google', 'facebook', 'amazon', 'zzz']);
   assert.equal(more, 0);
   assert.equal(displayName(companies[1]), 'Meta');
   assert.ok(FEATURED.indexOf('google') < FEATURED.indexOf('facebook'));
