@@ -81,10 +81,10 @@ try {
   const options = await browser.openPage('about:blank');
   await options.failFetch('http://localhost:8135/*');
   await options.send('Page.navigate', { url: `chrome-extension://${browser.extensionId}/settings.html` });
-  await options.waitFor(`document.getElementById('connection-text').textContent === 'Not set up'`, { what: 'the options page' });
+  await options.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: 'the options page' });
   await options.type('#local-baseUrl', modelUrl);
   await // Models are chosen in the add row; the model is typed through "Other" (this stub lists nothing).
-  await await options.eval(`(() => { const p = document.getElementById('add-provider'); p.value = 'local'; p.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-model'); s.value = '__other__'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('local'); t.dispatchEvent(new Event('change', { bubbles: true })); const pv = document.getElementById('add-provider'); pv.value = 'local'; pv.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-model'); s.value = '__other__'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await await options.type('#add-model', 'stub-model');
   await await options.click('#add-profile-button');
   await options.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the save' });

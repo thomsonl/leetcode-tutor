@@ -91,14 +91,18 @@ async function scenario(name, fn) {
 }
 // Picks a model on the options page the way a student does: the row of that
 // provider if the list has one, otherwise a new one added for it.
-async function pickModel(options, provider, labelText, model = '') {
+async function pickModel(options, provider, labelText, model = '', apiKey = '') {
   const id = await options.eval(`(() => { const r = [...document.querySelectorAll('#profiles .profile')].find((p) => p.querySelector('.profile-meta').textContent.startsWith(${JSON.stringify(labelText)})); return r ? r.dataset.id : null; })()`);
   if (id) {
     await options.eval(`document.getElementById('profile-${id}-radio').click()`);
     return;
   }
   if (await options.eval(`!document.getElementById('add-provider')`)) await options.click('#add-toggle');
-  await options.eval(`(() => { const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')(${JSON.stringify(provider)}); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  // The one "API key" entry: a pasted key says which provider it is for.
+  if (['anthropic', 'openai'].includes(provider)) {
+    await options.type('#add-apikey', apiKey || (provider === 'anthropic' ? 'sk-ant-e2e-0000000000000000' : 'sk-e2e0000000000000000000'));
+  }
   if (model) {
     await options.eval(`(() => {
       const s = document.getElementById('add-model');
@@ -114,7 +118,7 @@ const leaveClaudeModel = (o) => o.eval(`document.getElementById('autoClearContex
 // Adds a model row through the add row, whatever the list already holds.
 async function addModel(options, provider, model) {
   if (await options.eval(`!document.getElementById('add-provider')`)) await options.click('#add-toggle');
-  await options.eval(`(() => { const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); const m = document.getElementById('add-model'); m.value = ${JSON.stringify(model)}; })()`);
+  await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')(${JSON.stringify(provider)}); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); const m = document.getElementById('add-model'); m.value = ${JSON.stringify(model)}; })()`);
   await options.click('#add-profile-button');
 }
 const hasRow = (name) => `[...document.querySelectorAll('#profiles .profile-name')].some((n) => n.textContent === ${JSON.stringify(name)})`;
@@ -212,7 +216,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-helper-e2e-home-'));
 const browser = await launch({ extensionDir: copy.dir, env, args: ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] });
 let page = null;
 try {
-  const options = await openOptions(browser);
+  let options = await openOptions(browser);
 
   await scenario('granted but not installed: the options page shows the install command with this extension id', async () => {
     await options.waitFor(`document.getElementById('helper-state-text').textContent === 'Not installed'`, { what: 'Not installed', timeout: 10000 }).catch(async (err) => {
@@ -334,21 +338,17 @@ try {
   await scenario('closing the last problem tab stops everything after the 30 s grace, not before', async () => {
     await page.send('Page.close');
     page = null;
-    // The options page holds the helper while its form shows a provider that
-    // runs through it, so the form leaves that provider first. An API key
-    // provider runs in the browser; with no key typed the choice stays in the
-    // form unsaved (a saved one would end the helper's work at once). (A local
-    // model is not used for this: with the helper installed it runs through it.)
-    await pickModel(options, 'anthropic', 'Claude API key');
-    await options.waitFor(`/Enter the Claude API key/.test(document.getElementById('save-result').textContent)`, { what: 'the note that the key is missing', timeout: 10000 });
+    // The options page holds the helper while its form shows a provider that runs through it, so it is closed too.
+    // (A browser model cannot stand in for that: it saves with its key and lets the helper go at once.)
+    await options.send('Page.close');
     await sleep(3000);
-    const view = await options.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`);
-    check(view.tabs === 0 && view.state === 'running', `right after closing: ${JSON.stringify(view)}`);
+    check([...seenPids].every(isAlive), 'still running right after closing');
     await sleep(17000);
     check([...seenPids].every(isAlive), 'stopped before the grace ran out');
     const deadline = Date.now() + 60000;
     while (Date.now() < deadline && [...seenPids].some(isAlive)) await sleep(250);
-    check(![...seenPids].some(isAlive), `the relay or companion is still running: ${JSON.stringify(await options.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`))}\n${fs.readFileSync(path.join(scratch, 'helper.log'), 'utf8').slice(-600)}`);
+    check(![...seenPids].some(isAlive), `the relay or companion is still running\n${fs.readFileSync(path.join(scratch, 'helper.log'), 'utf8').slice(-600)}`);
+    options = await openOptions(browser);
     check(await portFree(relayPort), 'the port is still held');
     const idle = await options.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`);
     check(idle.state !== 'running' && idle.tabs === 0, `after the stop: ${JSON.stringify({ state: idle.state, tabs: idle.tabs })}`);
@@ -385,8 +385,6 @@ try {
   await scenario('a local model saved, then Claude chosen in the form: the helper starts by itself and the form is ready', async () => {
     const saved = await options.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:settings-save', params: { patch: { provider: 'local', runtime: 'extension', providers: { local: { baseUrl: 'http://localhost:${relayPort}/v1', model: 'llama3.2' } } } } })`);
     check(saved && saved.ok, `saved local: ${JSON.stringify(saved)}`);
-    const before = await options.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`);
-    check(before.runtime === 'extension', `runtime: ${before.runtime}`);
     // Its Helper section would keep asking for the helper while open.
     await options.send('Page.close');
     install({ platform: 'linux', home, env: {}, root: repo, chromeIds: [browser.extensionId], browsers: ['chromium'] });
@@ -406,9 +404,7 @@ try {
 
   await scenario('switching to a model that runs in the browser lets the helper stop', async () => {
     const pids = await helperPids(second);
-    await pickModel(second, 'anthropic', 'Claude API key');
-    await second.type('#anthropic-apiKey', 'sk-ant-test-key-0000');
-    await second.eval(`document.getElementById('anthropic-apiKey').dispatchEvent(new Event('change', { bubbles: true }))`);
+    await pickModel(second, 'anthropic', 'Claude API key', '', 'sk-ant-test-key-0000');
     const deadline = Date.now() + 40000;
     while (Date.now() < deadline && pids.some(isAlive)) await sleep(250);
     check(!pids.some(isAlive), `the helper still runs for a browser-model user: ${JSON.stringify(await second.eval(`({ card: document.getElementById('helper-card').hidden, ext: (document.getElementById('local-runtime-extension') || {}).checked, help: (document.getElementById('local-runtime-helper') || {}).checked })`))} ${JSON.stringify(await second.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`))}`);

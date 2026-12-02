@@ -37,3 +37,15 @@ test('Gemini and Grok run through the OpenAI-style backend at their own address,
     assert.equal(secrets.openai, null, 'the key is kept for that provider only');
   }
 });
+
+test('the options page script detects keys exactly as the shared module does', async () => {
+  const { readFileSync } = await import('node:fs');
+  const body = (file, re) => {
+    const m = re.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
+    assert.ok(m, `detectApiProvider not found in ${file}`);
+    return m[1].replace(/^\s*\/\/.*$/gm, '').replace(/['"]/g, "'").replace(/\s+/g, ' ').trim();
+  };
+  const shared = body('./shared/api-keys.js', /function detectApiProvider\(key\) \{([\s\S]*?)\n\}/);
+  const page = body('./settings.js', /function detectApiProvider\(key\) \{([\s\S]*?)\n  \}/);
+  assert.equal(page, shared);
+});

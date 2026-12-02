@@ -124,7 +124,7 @@ async function stageSetupReload({ real = false } = {}) {
     await options.eval(`document.getElementById('profile-${row}-radio').click()`);
   } else {
     if (await options.eval(`!document.getElementById('add-provider')`)) await options.click('#add-toggle');
-    await options.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'claude'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('claude'); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = 'claude'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await options.click('#add-profile-button');
   }
   // The user comes back to the problem tab (a hidden tab draws nothing).

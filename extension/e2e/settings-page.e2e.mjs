@@ -150,9 +150,13 @@ const savedCalls = (page, method) => page.mockedRequests.filter((r) => r.body &&
 const openAdd = async (page) => {
   if (await page.eval(`!document.getElementById('add-provider')`)) await page.click('#add-toggle');
 };
-const useProvider = async (page, provider, model = '') => {
+const useProvider = async (page, provider, model = '', apiKey = '') => {
   await openAdd(page);
-  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')(${JSON.stringify(provider)}); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  // The one "API key" entry: a pasted key says which provider it is for.
+  if (['anthropic', 'openai'].includes(provider)) {
+    await page.type('#add-apikey', apiKey || (provider === 'anthropic' ? 'sk-ant-e2e-0000000000000000' : 'sk-e2e0000000000000000000'));
+  }
   if (model) {
     // A dropdown without that name takes it through "Other".
     await page.eval(`(() => {
@@ -190,7 +194,7 @@ const selectedProvider = (page) => page.eval(`(() => { const meta = document.que
 await scenario('browser runtime, first run: choosing a subscription provider to add hides the local server fields and Test connection', null, async (page) => {
   await page.eval(`(() => { if (!document.getElementById('add-provider')) document.getElementById('add-toggle').click(); })()`);
   await page.waitFor(`document.getElementById('add-provider')`, { what: 'the add form' });
-  const pick = (provider) => page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const pick = (provider) => page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')(${JSON.stringify(provider)}); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   const fieldsShown = () => page.eval(`({ url: Boolean(document.getElementById('local-baseUrl')), ctx: Boolean(document.getElementById('local-contextTokens')), key: Boolean(document.getElementById('local-apiKey')), test: !document.getElementById('test').closest('.actions').hidden })`);
   await pick('local');
   assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: true }, 'the local model keeps its fields');
@@ -540,27 +544,26 @@ function stubServer({ status = 200 } = {}) {
   model.server.close();
 }
 
-await scenario('browser runtime, first run: choosing Anthropic in the add form shows its model dropdown and key field, and a typed key saves that model', null, async (page) => {
+await scenario('browser runtime, first run: choosing API key in the add form detects Claude from the key and offers its models, and a pasted key picks the provider and saves that model', null, async (page) => {
   await page.eval(`(() => { if (!document.getElementById('add-provider')) document.getElementById('add-toggle').click(); })()`);
   await page.waitFor(`document.getElementById('add-provider')`, { what: 'the add form' });
-  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'anthropic'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await page.waitFor(`document.getElementById('anthropic-apiKey')`, { what: 'the Claude key field' });
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.waitFor(`document.getElementById('add-apikey')`, { what: 'the API key field' });
   assert.deepEqual(await page.eval(`({ url: Boolean(document.getElementById('local-baseUrl')), ctx: Boolean(document.getElementById('local-contextTokens')), ollama: /OLLAMA_ORIGINS/.test(document.getElementById('providers').textContent) })`), { url: false, ctx: false, ollama: false }, 'no local server fields');
+  await page.type('#add-apikey', 'sk-ant-FIRST-RUN-KEY-123456');
   const options = await page.eval(`(() => { const m = document.getElementById('add-model'); return m.tagName + ':' + [...m.options].map((o) => o.value).join(','); })()`);
   assert.match(options, /^SELECT:claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5,claude-fable-5-2,/, options);
+  assert.equal(await page.eval(`document.getElementById('add-apikey') === document.activeElement`), true, 'typing the key keeps the cursor in the field');
   await page.eval(`(() => { const m = document.getElementById('add-model'); m.value = 'claude-sonnet-5-5'; m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await page.type('#anthropic-apiKey', 'sk-ant-FIRST-RUN-KEY-123456');
-  await leave(page, '#anthropic-apiKey');
+  await page.click('#add-profile-button');
   await page.waitFor(SAVED, { what: 'the save' });
   assert.match(await text(page, '#save-result'), /Claude API key, claude-sonnet-5-5/);
 });
 
 await scenario('browser runtime: a Claude key is saved in extension storage only, and never shown back', null, async (page) => {
   const secret = 'sk-ant-BROWSER-SECRET-0987654321';
-  await useProvider(page, 'anthropic');
+  await useProvider(page, 'anthropic', '', secret);
   assert.equal(await page.eval(`document.getElementById('helper-card').hidden`), false, 'the Helper card is always there');
-  await page.type('#anthropic-apiKey', secret);
-  await leave(page, '#anthropic-apiKey');
   await page.waitFor(SAVED, { what: 'the save' });
   assert.match(await text(page, '#save-result'), /Claude API key, claude-opus-5-5/);
   assert.match(await text(page, '#providers'), /A key is saved/);
@@ -659,19 +662,20 @@ const focusedId = (page) => page.eval(`document.activeElement ? document.activeE
     await page.click('#add-profile-button');
     assert.match(await text(page, '#profiles-note'), /already in the list/);
     // A model a provider needs must be chosen.
-    await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'openai'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await page.type('#add-apikey', 'sk-e2e-open-ai-key-00000000');
     // The dropdown starts on a model; "Other" left empty is what leaves none chosen.
     await page.eval(`(() => { const s = document.getElementById('add-model'); s.value = '__other__'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await page.click('#add-profile-button');
     assert.match(await text(page, '#profiles-note'), /Choose a model for OpenAI API key/);
-    await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'anthropic'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    // Pasting a Claude key switches the same entry to Claude's models; the key is saved with the model.
+    await page.type('#add-apikey', 'sk-ant-e2e-claude-key-0000');
     await page.click('#add-profile-button');
     rows = await profileRows(page);
     assert.deepEqual(rows.map((r) => r.name), ['qwen3:8b', 'Gemma', 'claude-opus-5-5']);
     assert.equal(rows[1].meta, 'Local model · gemma4:26b');
-    // The Anthropic model has no key yet, so it is not saved: the page says what is missing.
-    await page.waitFor(`/Enter the Claude API key/.test(document.getElementById('save-result').textContent)`, { what: 'the note that the key is missing' });
-    assert.equal((await browser.serviceWorkerEval(`chrome.storage.local.get(null)`)).tutorSettings.profiles.length, 2, 'and the saved list is unchanged');
+    await page.waitFor(SAVED, { what: 'the Claude model saved with its key' });
+    assert.equal((await browser.serviceWorkerEval(`chrome.storage.local.get(null)`)).tutorSettings.profiles.length, 3);
     // Removing it takes the default back to the row that took its place, which saves.
     await page.click(`#profile-${rows[2].id}-remove`);
     await page.waitFor(`document.getElementById('connection-text').textContent.endsWith('gemma4:26b') && !/Enter the/.test(document.getElementById('save-result').textContent)`, { what: 'the default back on Gemma', timeout: 20000 });
@@ -708,8 +712,13 @@ const focusedId = (page) => page.eval(`document.activeElement ? document.activeE
     await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: grip.x, y: grip.topY, button: 'left', clickCount: 1 });
     assert.deepEqual((await profileRows(page)).map((r) => r.name), ['Qwen', 'Gemma'], 'a drag moves the row');
     assert.equal(await page.eval(`document.querySelector('.profile.dragging')`), null, 'nothing is left looking dragged');
-    await page.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the drag saved', timeout: 20000 });
-    const dragged = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
+    // An earlier save may have left "Saved" showing, so wait for the stored order itself.
+    let dragged;
+    for (const deadline = Date.now() + 20000; Date.now() < deadline; ) {
+      dragged = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
+      if (dragged.tutorSettings.profiles.map((p) => p.label).join() === 'Qwen,Gemma') break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
     assert.deepEqual(dragged.tutorSettings.profiles.map((p) => p.label), ['Qwen', 'Gemma'], 'the new order is what is saved');
     await keyOn(page, `#profile-${gemma}-drag`, 'ArrowUp');
     rows = await profileRows(page);
@@ -773,13 +782,13 @@ await scenario('models card: subscription models are kept by the helper too, and
   let rows = await profileRows(page);
   assert.deepEqual(rows.map((r) => [r.name, r.isDefault]), [['claude-haiku-5-5', true]], 'the old setting is one default model');
   await openAdd(page);
-  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'claude'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('claude'); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = 'claude'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Default', 'Sonnet', 'Opus', 'Haiku', 'Other (type a name)...'], 'the Claude subscription offers its models in a dropdown');
   await page.eval(`(() => { const s = document.getElementById('add-model'); s.value = 'sonnet'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.type('#add-label', 'Sonnet');
   await page.click('#add-profile-button');
   await openAdd(page);
-  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'local'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('local'); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = 'local'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.eval(`(() => { const s = document.getElementById('add-model'); s.value = '__other__'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   assert.equal(await page.eval(`document.getElementById('add-model').tagName`), 'INPUT', '"Other" types a name in the add row');
   await page.type('#add-model', 'llama3.2');
@@ -812,12 +821,13 @@ await scenario('the ChatGPT dropdown lists the tiers of the live model list, inc
   models: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-9-zenith', 'gpt-reserve', 'codex-auto-review'],
 }), async (page) => {
   await openAdd(page);
-  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'chatgpt'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('chatgpt'); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = 'chatgpt'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.waitFor(`[...document.getElementById('add-model').options].some((o) => o.textContent === 'Zenith')`, { what: 'the live tiers', timeout: 15000 });
   assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Default', 'Zenith', 'Astra', 'Sol', 'Terra', 'Luna', 'Other (type a name)...']);
   assert.equal(lastCall(page, 'models').body.params.provider, 'chatgpt');
   // The OpenAI key's dropdown names the same tiers.
-  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'openai'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.type('#add-apikey', 'sk-e2e-open-ai-key-00000000');
   assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Zenith', 'Astra', 'Sol', 'Terra', 'Luna', 'Other (type a name)...']);
   // A tier chosen is saved as the tier (the newest of it is found when it runs), named plainly.
   await page.eval(`(() => { const s = document.getElementById('add-model'); s.value = 'zenith'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);

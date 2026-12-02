@@ -168,6 +168,7 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .actions { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; }
+.actions[hidden] { display: none; }
 /* A button keeps its one-line width however long the message beside it is;
    the message wraps instead, its first line level with the button text. */
 .actions .btn { flex: none; white-space: nowrap; }

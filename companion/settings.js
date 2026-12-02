@@ -24,7 +24,7 @@ export const DEFAULT_PROVIDER = 'claude';
 // The provider catalog (labels, fields, requirements, which runtimes can run
 // each one) is shared with the extension: extension/shared/providers.js.
 export { PROVIDERS, OLLAMA_BASE_URL, OPENAI_BASE_URL } from '../extension/shared/providers.js';
-import { PROVIDERS, OLLAMA_BASE_URL, OPENAI_BASE_URL } from '../extension/shared/providers.js';
+import { PROVIDERS, OLLAMA_BASE_URL, OPENAI_BASE_URL, GEMINI_BASE_URL, XAI_BASE_URL } from '../extension/shared/providers.js';
 import {
   ProfileError,
   cleanActiveProfile,
@@ -47,6 +47,8 @@ const DEFAULT_FIELDS = {
   claude: { model: null },
   anthropic: { apiKey: null, model: null },
   openai: { apiKey: null, model: null, baseUrl: OPENAI_BASE_URL },
+  gemini: { apiKey: null, model: null, baseUrl: GEMINI_BASE_URL },
+  grok: { apiKey: null, model: null, baseUrl: XAI_BASE_URL },
   chatgpt: { model: null },
 };
 

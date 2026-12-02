@@ -105,7 +105,7 @@ try {
     // The model is a dropdown of what the server lists; this stub lists
     // nothing, so it is typed through "Other".
     await // Models are chosen in the add row; the model is typed through "Other" (this stub lists nothing).
-    await await options.eval(`(() => { const p = document.getElementById('add-provider'); p.value = 'local'; p.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-model'); s.value = '__other__'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('local'); t.dispatchEvent(new Event('change', { bubbles: true })); const pv = document.getElementById('add-provider'); pv.value = 'local'; pv.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-model'); s.value = '__other__'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await await options.type('#add-model', 'stub-model');
     await await options.click('#add-profile-button');
     await options.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the save' });

@@ -26,7 +26,27 @@
 
 (() => {
   const RELAY = "http://localhost:8135";
-  const ORDER = ["claude", "chatgpt", "anthropic", "openai", "local"];
+  // The add row: Type, then Provider (which the type decides), Model (which the provider decides), Nickname.
+  // A subscription signs in through the helper, an API key is pasted here, and a local model needs no provider.
+  const ADD_TYPES = [
+    ["subscription", "Subscription", ["claude", "chatgpt"]],
+    ["api", "API", ["anthropic", "openai", "gemini", "grok"]],
+    ["local", "Local", ["local"]],
+  ];
+  const ADD_PROVIDER_NAMES = { claude: "Claude", chatgpt: "ChatGPT", anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", grok: "Grok", local: "Not needed" };
+  const typeOfProvider = (id) => (ADD_TYPES.find(([, , ids]) => ids.includes(id)) || ADD_TYPES[2])[0];
+
+  // Which provider an API key belongs to, judged only from how it begins, here in the page. Keep this exactly
+  // as shared/api-keys.js (a classic script cannot import it; api-keys.test.mjs checks the two match).
+  function detectApiProvider(key) {
+    const k = typeof key === "string" ? key.trim() : "";
+    if (!k) return null;
+    if (/^sk-ant-/.test(k)) return "anthropic";
+    if (/^xai-/.test(k)) return "grok";
+    if (/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) return "gemini";
+    if (/^sk-(?!or-|ant-|kimi-)[A-Za-z0-9_-]{16,}$/.test(k)) return "openai";
+    return null;
+  }
   const FIELD_LABELS = {
     baseUrl: "Server URL",
     model: "Model",
@@ -787,7 +807,7 @@
       autocomplete: "off",
       spellcheck: "false",
       disabled: !info,
-      placeholder: id === "anthropic" ? "sk-ant-..." : id === "openai" ? "sk-..." : "Optional",
+      placeholder: { anthropic: "sk-ant-...", openai: "sk-...", gemini: "AIza...", grok: "xai-..." }[id] || "Optional",
     });
     const label = h("label", { for: `${id}-apiKey` }, "API key", optional ? h("span", { class: "opt", text: " (optional)" }) : null);
     const wrap = h("div", { class: "field" }, label);
@@ -866,6 +886,7 @@
   // Only shown until a live list is read (no key yet, no helper, offline).
   const FALLBACK_TIERS = ["sol", "astra", "terra", "luna"];
   const liveTiers = {}; // provider -> the tiers its live model list has
+  const apiModels = {}; // provider -> the model names its API lists for the key typed in the add row
   const tiersAskedAt = {}; // provider -> when the list was last asked for
 
   const tierLabel = (tier) => tier.charAt(0).toUpperCase() + tier.slice(1);
@@ -891,6 +912,7 @@
   function presetsFor(provider) {
     if (provider === "claude") return CLAUDE_PRESETS;
     if (provider === "anthropic") return ANTHROPIC_PRESETS;
+    if (provider === "gemini" || provider === "grok") return apiModels[provider] && apiModels[provider].length ? apiModels[provider].map((n) => [n, n]) : null;
     if (provider !== "chatgpt" && provider !== "openai") return null;
     // Both name their models the same way, so either's list tells the tiers.
     const tiers = liveTiers[provider] || liveTiers.chatgpt || liveTiers.openai || FALLBACK_TIERS;
@@ -902,17 +924,29 @@
   // minute, and redraws the dropdown with the tiers it has. The ChatGPT
   // subscription's list is the Codex CLI's own catalog, asked of the helper;
   // an API key's is OpenAI's, asked of the worker with the saved key.
-  async function loadTiers(provider) {
-    if (provider !== "chatgpt" && provider !== "openai") return;
-    if (Date.now() - (tiersAskedAt[provider] || 0) < 60000) return;
-    tiersAskedAt[provider] = Date.now();
+  async function loadTiers(provider, key = "") {
+    const isApi = provider === "openai" || provider === "gemini" || provider === "grok";
+    if (provider !== "chatgpt" && !isApi) return;
+    // A key typed in the add row is asked about once (an API key's list is its own); the saved key's, once a minute.
+    const askedKey = `${provider}:${key}`;
+    if (Date.now() - (tiersAskedAt[askedKey] || 0) < 60000) return;
+    tiersAskedAt[askedKey] = Date.now();
+    if (provider === "gemini" || provider === "grok") {
+      if (!key) return;
+      const res = await worker("lc-tutor:settings-models", { provider, apiKey: key });
+      const names = res.ok ? (res.result.models || []).filter((n) => typeof n === "string") : [];
+      if (!names.length) return;
+      apiModels[provider] = names;
+      if (addEffective() === provider && (addOpen || draftProfiles.length === 0)) renderAddRow();
+      return;
+    }
     let ids = [];
     try {
       if (provider === "chatgpt") {
         const res = await rpc("models", { provider: "chatgpt" }, 25000);
         if (res.ok) ids = res.result.models || [];
       } else {
-        const res = await worker("lc-tutor:settings-models", { provider: "openai" });
+        const res = await worker("lc-tutor:settings-models", { provider: "openai", apiKey: key || undefined });
         if (res.ok) ids = res.result.models || [];
       }
     } catch {
@@ -1108,7 +1142,9 @@
   // choosing a subscription provider (Claude or ChatGPT) in the add form shows just its sign-in hint, not the
   // local server's fields, which a subscription never needs.
   function cardProviderNow() {
+    // An API key is typed in the add row, so on a first run no card shows until it is added.
     const addNeedsNothing = catalog[addProvider] && !catalog[addProvider].fields.some((f) => f !== "model");
+    if (draftProfiles.length === 0 && typeOfProvider(addProvider) === "api") return null;
     return draftProfiles.length === 0 && addNeedsNothing ? addProvider : selected;
   }
 
@@ -1188,6 +1224,10 @@
   const formModel = {}; // provider -> the model its card shows for the default
   let renaming = null; // the id being renamed
   let addProvider = "local";
+  let addKey = ""; // the key typed in the add row when its provider is "API key"
+
+  // The provider the add row will create.
+  const addEffective = () => addProvider;
 
   // The model of the selected list row (or the last one used for the
   // provider). The rows are where models are chosen, not the provider card.
@@ -1502,43 +1542,75 @@
     }
     // The tiers on offer come from the live model list; the dropdown redraws
     // when it arrives.
-    loadTiers(addProvider);
-    const select = h("select", {
-      id: "add-provider",
-      onchange: () => {
-        addProvider = select.value;
-        typeModelByHand.add = false;
-        // With no model saved yet, the card below follows this choice: an API key or local model that runs in the
-        // browser becomes the selected provider, so its own fields show and what is typed there is saved as the
-        // first model (a subscription only hides the local fields, see cardProviderNow).
-        if (draftProfiles.length === 0) {
-          if (runtimeOf(addProvider) === "extension") selected = addProvider;
-          render();
-        } else renderAddRow();
-      },
-    });
-    for (const id of ORDER) if (catalog[id]) select.appendChild(h("option", { value: id, text: catalog[id].label, selected: id === addProvider }));
+    const eff = addEffective();
+    const addType = typeOfProvider(eff);
+    loadTiers(eff, addType === "api" ? addKey.trim() : "");
+    const setProvider = (id) => {
+      addProvider = id;
+      typeModelByHand.add = false;
+      // With no model saved yet, the card below follows this choice: a local model that runs in the browser becomes
+      // the selected provider, so its own fields show and what is typed there is saved as the first model (a
+      // subscription only hides the local fields, and an API key is typed in this row, see cardProviderNow).
+      if (draftProfiles.length === 0) {
+        if (typeOfProvider(id) !== "api" && runtimeOf(id) === "extension") selected = id;
+        render();
+      } else renderAddRow();
+    };
+    const typeSelect = h("select", { id: "add-type", onchange: () => setProvider(ADD_TYPES.find(([t]) => t === typeSelect.value)[2][0]) });
+    for (const [value, text] of ADD_TYPES) typeSelect.appendChild(h("option", { value, text, selected: value === addType }));
+    const [, , providerIds] = ADD_TYPES.find(([t]) => t === addType);
+    const select = h("select", { id: "add-provider", disabled: addType === "local", onchange: () => setProvider(select.value) });
+    for (const id of providerIds) if (catalog[id]) select.appendChild(h("option", { value: id, text: ADD_PROVIDER_NAMES[id], selected: id === addProvider }));
+    // An API key is pasted here. Its prefix names the provider, so pasting one switches the Provider to match;
+    // a key with no known prefix leaves the choice as it was, and is never tried against another provider.
+    let keyRow = null;
+    if (addType === "api") {
+      const keyInput = h("input", {
+        type: "password",
+        id: "add-apikey",
+        autocomplete: "off",
+        spellcheck: "false",
+        placeholder: { anthropic: "sk-ant-...", openai: "sk-...", gemini: "AIza...", grok: "xai-..." }[eff] || "Paste your API key",
+        value: addKey,
+        oninput: () => {
+          addKey = keyInput.value;
+          const found = detectApiProvider(addKey);
+          if (found && found !== addProvider) {
+            addProvider = found;
+            typeModelByHand.add = false;
+            renderAddRow();
+            const again = $("add-apikey");
+            again.focus();
+            again.setSelectionRange(again.value.length, again.value.length);
+          } else if (found) loadTiers(eff, addKey.trim());
+        },
+      });
+      keyRow = h("div", { class: "field" }, h("label", { for: "add-apikey", text: "API key" }), keyInput);
+    }
     let model;
     if (addProvider === "local" && !typeModelByHand.add) {
       // "Other" in this dropdown types a name here, not in the card.
       model = modelSelect("local", keepModel && (foundModels.local || []).includes(keepModel) ? keepModel : "", { id: "add-model", autocomplete: "off", spellcheck: "false" }, "add");
-    } else if (presetsFor(addProvider) && !typeModelByHand.add) {
-      const presets = presetsFor(addProvider);
-      model = presetSelect(addProvider, keepModel && presets.some(([v]) => v === keepModel) ? keepModel : "", { id: "add-model", autocomplete: "off", spellcheck: "false" }, "add");
+    } else if (presetsFor(eff) && !typeModelByHand.add) {
+      const presets = presetsFor(eff);
+      model = presetSelect(eff, keepModel && presets.some(([v]) => v === keepModel) ? keepModel : "", { id: "add-model", autocomplete: "off", spellcheck: "false" }, "add");
     } else {
-      const required = catalog[addProvider].requires.includes("model");
+      const required = catalog[eff].requires.includes("model");
       model = h("input", {
         type: "text",
         id: "add-model",
         autocomplete: "off",
         spellcheck: "false",
         value: addProvider === "local" ? keepModel : "",
-        placeholder: required ? "Model name" : defaultModelOf(addProvider) || "Default",
+        placeholder: required ? "Model name" : defaultModelOf(eff) || "Default",
       });
     }
     const label = h("input", { type: "text", id: "add-label", autocomplete: "off", maxlength: "60", placeholder: "Optional", value: keepLabel });
     row.append(
+      ...[
+      h("div", { class: "field" }, h("label", { for: "add-type", text: "Type" }), typeSelect),
       h("div", { class: "field" }, h("label", { for: "add-provider", text: "Provider" }), select),
+      keyRow,
       h(
         "div",
         { class: "field" },
@@ -1547,7 +1619,7 @@
           ? h("div", { class: "row" }, model, h("button", { type: "button", class: "btn", id: "local-find", text: "Refresh", onclick: () => findModels("local") }))
           : model
       ),
-      h("div", { class: "field" }, h("label", { for: "add-label" }, "Name", h("span", { class: "opt", text: " (optional)" })), label),
+      h("div", { class: "field" }, h("label", { for: "add-label" }, "Nickname", h("span", { class: "opt", text: " (optional)" })), label),
       h(
         "div",
         { class: "add-actions" },
@@ -1567,12 +1639,19 @@
             })
           : null
       )
+      ].filter(Boolean)
     );
     if (addProvider === "local") row.appendChild(h("p", { class: "hint add-note", id: "local-models-note", text: modelsNote.local || "" }));
   }
 
   function addProfile() {
     const provider = $("add-provider").value;
+    const typedKey = typeOfProvider(provider) === "api" ? addKey.trim() : "";
+    if (typeOfProvider(provider) === "api" && !typedKey) {
+      profilesNote("error", `Paste your ${ADD_PROVIDER_NAMES[provider]} API key first.`);
+      $("add-apikey").focus();
+      return;
+    }
     const raw = $("add-model").value.trim();
     const model = raw && raw !== OTHER ? raw : null;
     const label = $("add-label").value.trim().slice(0, 60) || null;
@@ -1595,10 +1674,16 @@
     $("add-label").value = "";
     if ($("add-model").tagName === "INPUT") $("add-model").value = "";
     typeModelByHand.add = false;
+    // The key goes where the provider's own card keeps it, and is saved with the model.
+    if (typedKey) {
+      addKey = "";
+      keyAction[`${runtimeOf(provider)}:${provider}`] = "replace";
+    }
     // The new model becomes the default, so its connection fields show below
     // the list. A provider that still needs its key waits for it (autoSave).
     addOpen = false;
     chooseDefault(profile.id);
+    if (typedKey && $(`${provider}-apiKey`)) $(`${provider}-apiKey`).value = typedKey;
     profilesNote("ok", `Added ${profileName(profile)}.`);
     if ($("add-toggle")) $("add-toggle").focus();
   }
@@ -1822,7 +1907,7 @@
     // A provider that needs a key is not saved until it has one, so adding
     // it or choosing where it runs shows what is missing, not an error.
     if (keyMissing(selected)) {
-      showResult("save-result", "", `Enter the ${catalog[selected].label} API key to start using it.`);
+      showResult("save-result", "", `Enter the ${catalog[selected].label} to start using it.`);
       return;
     }
     saving = true;
@@ -2200,7 +2285,8 @@
     $("add-profile").addEventListener(type, (e) => {
       if (e.target.id !== "add-model" || draftProfiles.length !== 0) return;
       if (type === "change" && e.target.value === OTHER) return;
-      formModel[addProvider] = e.target.value.trim() || null;
+      const eff = addEffective();
+      if (eff) formModel[eff] = e.target.value.trim() || null;
     });
   }
   // What the default model's card shows is what Save makes the default.

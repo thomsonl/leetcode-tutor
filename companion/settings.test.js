@@ -75,7 +75,7 @@ test('applyPatch validates every field and leaves the original untouched on erro
   const base = emptySettings();
   const snapshot = JSON.stringify(base);
   const bad = [
-    [{ provider: 'gemini' }, /unknown provider/],
+    [{ provider: 'mistral' }, /unknown provider/],
     [{ providers: { local: { baseUrl: 'javascript:alert(1)' } } }, /http:\/\/ or https:\/\//],
     [{ providers: { local: { baseUrl: 'not a url' } } }, /full URL/],
     [{ providers: { local: { contextTokens: 12 } } }, /between 1024/],
@@ -140,7 +140,7 @@ test('environment variables beat the saved file and are reported as locks', () =
 });
 
 test('an unknown COMPANION_BACKEND is an error, as before', () => {
-  assert.throws(() => resolveEffective(emptySettings(), { COMPANION_BACKEND: 'gemini' }), /unknown COMPANION_BACKEND "gemini"/);
+  assert.throws(() => resolveEffective(emptySettings(), { COMPANION_BACKEND: 'mistral' }), /unknown COMPANION_BACKEND "mistral"/);
 });
 
 test('API keys fall back to the standard provider variables, saved keys win, and the source is reported', () => {

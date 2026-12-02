@@ -267,9 +267,13 @@ async function testWith(options, setup) {
 }
 // Picks a provider the way the page now offers it: adds a model for it
 // (it becomes the default and its settings show below the list).
-async function useProvider(options, provider, model = '') {
+async function useProvider(options, provider, model = '', apiKey = '') {
   if (await options.eval(`!document.getElementById('add-provider')`)) await options.click('#add-toggle');
-  await options.eval(`(() => { const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')(${JSON.stringify(provider)}); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  // The one "API key" entry: a pasted key says which provider it is for.
+  if (['anthropic', 'openai'].includes(provider)) {
+    await options.type('#add-apikey', apiKey || (provider === 'anthropic' ? 'sk-ant-e2e-0000000000000000' : 'sk-e2e0000000000000000000'));
+  }
   if (model) {
     await options.eval(`(() => {
       const s = document.getElementById('add-model');
@@ -311,14 +315,15 @@ try {
     for (const [provider, model] of [['openai', 'gpt-6.2-sol'], ['anthropic', '']]) {
       await useProvider(options, provider, model);
       const fields = await options.eval(`[...document.querySelectorAll('#providers input[id], #providers select[id]')].map((e) => e.id)`);
-      check(JSON.stringify(fields) === JSON.stringify([`${provider}-apiKey`]), `${provider} card fields: ${JSON.stringify(fields)}`);
+      check(fields.every((id) => id === `${provider}-apiKey`), `${provider} card fields: ${JSON.stringify(fields)}`);
     }
     // The OpenAI models are a dropdown, as the Claude ones are.
-    await options.eval(`(() => { const p = document.getElementById('add-provider') || (document.getElementById('add-toggle').click(), document.getElementById('add-provider')); p.value = 'openai'; p.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await options.eval(`(() => { const p = document.getElementById('add-type') || (document.getElementById('add-toggle').click(), document.getElementById('add-type')); p.value = 'api'; p.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await options.type('#add-apikey', 'sk-e2e0000000000000000000');
     const names = await options.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`);
     check(JSON.stringify(names) === JSON.stringify(['Sol', 'Astra', 'Terra', 'Luna', 'Other (type a name)...']), `OpenAI models: ${JSON.stringify(names)}`);
-    const providers = await options.eval(`[...document.getElementById('add-provider').options].map((o) => o.textContent)`);
-    check(providers[providers.length - 1] === 'Local model', `Local model is last: ${JSON.stringify(providers)}`);
+    const providers = await options.eval(`[...document.getElementById('add-type').options].map((o) => o.textContent)`);
+    check(JSON.stringify(providers) === JSON.stringify(['Subscription', 'API', 'Local']), `types: ${JSON.stringify(providers)}`);
   });
 
   await scenario('an invalid Claude key: the provider\'s own reason', async () => {
@@ -344,8 +349,7 @@ try {
     await pause(300);
     try {
       const r = await testWith(options, async () => {
-        await useProvider(options, 'anthropic');
-        await options.type('#anthropic-apiKey', 'sk-ant-bad');
+        await useProvider(options, 'anthropic', '', 'sk-ant-bad');
       });
       check(seen.length > 0, 'nothing reached api.anthropic.com');
       check(r.kind === 'error' && r.text === 'The Claude API key was refused (401). Check the key in the options page.', JSON.stringify(r));
