@@ -6,6 +6,12 @@
 // token stays in the worker (shared/github-sync.js); this page only ever
 // hears whether one exists and whose account it is.
 //
+// Connected with a repo chosen means every judged submission the student
+// chose (Accepted or All) is committed; Disconnect is the off switch. The
+// card's corner says what happened last ("Last committed: Two Sum",
+// "Commit failed") and, under it, how many solved problems are not on GitHub
+// yet, or a Sync all run's progress.
+//
 // GitHub access (github.com and api.github.com) is an optional host
 // permission, asked for on the Connect click itself while it still counts as
 // the student's own action.
@@ -16,15 +22,17 @@
   const api = typeof browser !== "undefined" ? browser : chrome;
   const $ = (id) => document.getElementById(id);
   const body = $("github-body");
-  if (!body) return;
+  const card = $("github-card");
+  if (!body || !card) return;
 
   let state = null; // the worker's lc-tutor:github-state answer
-  let repos = null; // [{ name, private, defaultBranch }] once listed, or null
-  let reposError = "";
+  let repos = null; // [{ name, ok, private }] once listed, or null
   let connectError = "";
+  let note = null; // { text, kind } a short message in the corner, until the next draw that clears it
   let pollTimer = null;
   let pollRun = 0;
   let busy = false;
+  let combo = null; // { value, creating, choice } kept across redraws while the card stays connected
 
   const ask = async (message) => {
     try {
@@ -41,15 +49,15 @@
     return node;
   }
 
-  function button(label, { primary = false, link = false, onClick } = {}) {
-    const b = el("button", link ? "linkbtn" : primary ? "btn primary" : "btn", label);
+  function button(label, { primary = false, onClick } = {}) {
+    const b = el("button", primary ? "btn primary" : "btn", label);
     b.type = "button";
     if (onClick) b.addEventListener("click", onClick);
     return b;
   }
 
-  function outLink(label, href) {
-    const a = el("a", "", label);
+  function outLink(label, href, className = "") {
+    const a = el("a", className, label);
     a.href = href;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
@@ -66,50 +74,69 @@
     return svg;
   }
 
-  function setLight(kind, label) {
-    const light = $("github-state");
-    if (kind === "ok") light.setAttribute("data-ok", "");
-    else light.removeAttribute("data-ok");
-    if (kind === "warn" || kind === "bad") light.setAttribute("data-state", kind);
-    else light.removeAttribute("data-state");
-    $("github-state-text").textContent = label;
+  // The corner: a first line (plain text, coloured by kind) and a smaller
+  // second line. `tall` keeps room for both so the card never changes size
+  // between Connected, Syncing and Commit failed.
+  function setCorner({ kind = "", line = "", link = null, sub = null, tall = false } = {}) {
+    const status = $("github-state");
+    const first = $("github-state-text");
+    const second = $("github-state-sub");
+    status.dataset.kind = kind;
+    card.classList.toggle("gh-tall", tall);
+    first.textContent = line;
+    if (link) {
+      first.append(" ");
+      first.appendChild(outLink(link.text, link.href, "gh-corner-link"));
+    }
+    second.textContent = "";
+    if (sub) second.append(...sub);
   }
 
-  function ago(iso) {
-    const seconds = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-    if (seconds < 60) return "just now";
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-    const days = Math.round(hours / 24);
-    return `${days} day${days === 1 ? "" : "s"} ago`;
+  function segmented(label, tip, options, chosen, onPick) {
+    const group = el("div", "prompt-tabs gh-seg");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", label);
+    group.dataset.tip = tip;
+    group.style.setProperty("--i", String(Math.max(0, options.findIndex(([value]) => value === chosen))));
+    group.appendChild(el("span", "prompt-thumb"));
+    for (const [value, text] of options) {
+      const b = el("button", "prompt-tab", text);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(value === chosen));
+      b.addEventListener("click", () => {
+        if (b.getAttribute("aria-pressed") === "true") return;
+        group.style.setProperty("--i", String(options.findIndex(([v]) => v === value)));
+        for (const other of group.querySelectorAll(".prompt-tab")) other.setAttribute("aria-pressed", String(other === b));
+        onPick(value);
+      });
+      group.appendChild(b);
+    }
+    return group;
   }
-
-  const accessUrl = () => `https://github.com/apps/${encodeURIComponent(state.appSlug)}/installations/select_target`;
 
   // ---- drawing -----------------------------------------------------------
 
   function draw() {
     body.textContent = "";
     if (!state || state.ok !== true) {
-      setLight("bad", "Unavailable");
+      setCorner({ kind: "bad", line: "Unavailable" });
       body.appendChild(el("p", "hint", "MyLeet could not read its GitHub settings. Reload this page to try again."));
       return;
     }
     if (state.pending) return drawCode();
     if (state.connected) return drawConnected();
+    combo = null;
     drawDisconnected();
   }
 
   function drawDisconnected() {
-    setLight(state.expired ? "bad" : "", state.expired ? "Sign-in expired" : "Not connected");
-    body.appendChild(el("p", "hint", "Save every accepted solution to your own GitHub repo: one folder per problem with your code and a short README."));
-    const row = el("div", "gh-row");
+    setCorner(state.expired ? { kind: "bad", line: "Sign-in expired" } : {});
+    body.appendChild(el("p", "hint", "Connect your GitHub account to auto-commit LeetCode submissions."));
     const connect = button("Connect GitHub", { onClick: startConnect });
     connect.classList.add("gh-connect");
     connect.prepend(gitHubMark());
     connect.disabled = busy || !state.configured;
+    const row = el("div", "gh-row");
     row.appendChild(connect);
     body.appendChild(row);
     if (!state.configured) body.appendChild(el("p", "hint", "GitHub sync is not available in this build yet."));
@@ -117,8 +144,7 @@
   }
 
   function drawCode() {
-    setLight("warn", "Waiting for GitHub");
-    body.appendChild(el("p", "hint", "Enter this code on GitHub to connect MyLeet."));
+    setCorner({});
     const codeRow = el("div", "gh-row");
     codeRow.appendChild(el("span", "gh-code", state.pending.userCode));
     const copy = button("Copy", {
@@ -134,33 +160,53 @@
     codeRow.appendChild(copy);
     body.appendChild(codeRow);
     const openRow = el("div", "gh-row");
-    const open = button(`Open ${state.pending.verificationUri.replace(/^https:\/\//, "")}`, {
-      primary: true,
-      onClick: () => window.open(state.pending.verificationUri, "_blank", "noopener"),
-    });
-    openRow.appendChild(open);
-    openRow.appendChild(button("Cancel", { link: true, onClick: cancelConnect }));
+    openRow.appendChild(button("Open GitHub", { primary: true, onClick: () => window.open(state.pending.verificationUri, "_blank", "noopener") }));
+    openRow.appendChild(button("Cancel", { onClick: cancelConnect }));
     body.appendChild(openRow);
-    const wait = el("p", "hint");
-    wait.appendChild(el("span", "gh-spin"));
-    const left = el("span");
-    wait.appendChild(left);
-    body.appendChild(wait);
+    const left = el("p", "hint");
+    body.appendChild(left);
     const tick = () => {
       const ms = Date.parse(state.pending.expiresAt) - Date.now();
       const m = Math.max(0, Math.floor(ms / 60000));
       const s = Math.max(0, Math.floor((ms % 60000) / 1000));
-      left.textContent = `Waiting for you to approve. The code expires in ${m}:${String(s).padStart(2, "0")}.`;
+      left.textContent = `The code expires in ${m}:${String(s).padStart(2, "0")}.`;
     };
     tick();
     const clock = setInterval(() => (left.isConnected ? tick() : clearInterval(clock)), 1000);
     if (connectError) body.appendChild(el("p", "hint gh-error", connectError));
   }
 
+  function drawCorner() {
+    if (!state.repo) {
+      if (state.want) setCorner({ kind: "warn", line: "Waiting for access" });
+      else setCorner({ kind: "ok", line: "Connected" });
+      return;
+    }
+    const last = state.lastCommit;
+    const head = state.failed && !state.bulk
+      ? { kind: "bad", line: "Commit failed" }
+      : last
+        ? { kind: "ok", line: "Last committed:", link: last.url ? { text: last.title.replace(/^\d+\.\s*/, ""), href: last.url } : null }
+        : { kind: "ok", line: "Connected" };
+    if (head.line === "Last committed:" && !head.link) head.line = `Last committed: ${last.title.replace(/^\d+\.\s*/, "")}`;
+    let sub = null;
+    if (state.bulk) {
+      const bar = el("span", "gh-mini-bar");
+      const fill = el("span");
+      fill.style.width = `${state.bulk.total ? Math.round((state.bulk.done / state.bulk.total) * 100) : 0}%`;
+      bar.appendChild(fill);
+      sub = [bar, `Committing ${Math.min(state.bulk.done + 1, state.bulk.total)} of ${state.bulk.total}`];
+    } else if (note) {
+      const words = el("span", note.kind === "bad" ? "gh-error" : "", note.text);
+      sub = [words];
+    } else if (state.unsynced > 0) {
+      sub = [`${state.unsynced} unsynced`];
+    }
+    setCorner({ ...head, sub, tall: true });
+  }
+
   function drawConnected() {
-    const last = state.lastUpload;
-    if (last && !last.ok && state.enabled) setLight("bad", "Upload failed");
-    else setLight("ok", "Connected");
+    drawCorner();
 
     // Account
     const account = el("div", "gh-between");
@@ -181,98 +227,268 @@
     account.appendChild(button("Disconnect", { onClick: disconnect }));
     body.appendChild(account);
 
-    // Repo (uploads go to its default branch)
-    const repoField = el("div", "field");
-    const repoLabel = el("label", "", "Repository");
-    repoLabel.htmlFor = "github-repo";
-    const select = el("select");
-    select.id = "github-repo";
-    const names = new Set((repos || []).map((r) => r.name));
-    if (state.repo) names.add(state.repo);
-    if (!state.repo) {
-      const none = el("option", "", repos ? (repos.length ? "Choose a repo" : "No repos yet") : "Loading repos");
-      none.value = "";
-      select.appendChild(none);
-    }
-    for (const name of [...names]) {
-      const option = el("option", "", name);
-      option.value = name;
-      select.appendChild(option);
-    }
-    select.value = state.repo || "";
-    select.addEventListener("change", () => save({ repo: select.value, enabled: select.value ? state.enabled || !state.repo : false }));
-    repoField.append(repoLabel, select);
-    body.appendChild(repoField);
+    body.appendChild(repoPicker());
 
-    const help = el("p", "hint");
-    help.append(
-      reposError ? el("span", "gh-error", `${reposError} `) : "",
-      "Repo not listed? ",
-      outLink("Give MyLeet access on GitHub", accessUrl()),
-      " or ",
-      outLink("create a new repo", "https://github.com/new?name=leetcode&description=My%20LeetCode%20solutions"),
-      ", then ",
+    if (!state.repo) return;
+    const controls = el("div", "gh-controls");
+    controls.appendChild(
+      segmented("Repo visibility", "Make the repo private or public", [[true, "Private"], [false, "Public"]], state.private !== false, (isPrivate) =>
+        act({ type: "lc-tutor:github-visibility", private: isPrivate }, "Could not change the repo's visibility.")
+      )
     );
-    help.appendChild(button("refresh the list", { link: true, onClick: () => loadRepos(true) }));
-    help.append(".");
-    body.appendChild(help);
+    controls.appendChild(
+      segmented("What to commit", "Auto-commit only accepted submissions or all submissions", [["accepted", "Accepted"], ["all", "All"]], state.mode, (mode) =>
+        act({ type: "lc-tutor:github-mode", mode }, "Could not save.")
+      )
+    );
+    const sync = state.bulk
+      ? button("Stop", { onClick: () => act({ type: "lc-tutor:github-sync-stop" }) })
+      : button("Sync all now", { primary: true, onClick: syncAll });
+    sync.classList.add("gh-sync");
+    if (!state.bulk) sync.disabled = busy || !state.unsynced;
+    controls.appendChild(sync);
+    body.appendChild(controls);
+  }
 
-    // Automatic uploads
-    const toggle = el("div", "toggle");
-    const box = el("input");
-    box.type = "checkbox";
-    box.id = "github-enabled";
-    box.checked = state.enabled;
-    box.disabled = !state.repo;
-    box.addEventListener("change", () => save({ enabled: box.checked }));
-    const label = el("label", "", "Upload accepted solutions automatically");
-    label.htmlFor = "github-enabled";
-    toggle.append(box, label, el("p", "hint", state.repo ? "Your code, runtime and memory. Tutor chats are never uploaded." : "Choose a repo first."));
-    body.appendChild(toggle);
+  // One field for every choice: the list's first option creates a new repo
+  // (the field then holds its name), the rest are the student's repos. The
+  // button next to it confirms: Use (an existing repo; one MyLeet cannot
+  // reach yet opens GitHub to grant access) or Create.
+  function repoPicker() {
+    if (!combo) combo = { value: "", creating: false, choice: null };
+    // Nothing being picked: the field shows the repo in use (its current name after a rename).
+    if (!combo.creating && !combo.choice) combo.value = state.repo || state.want || "";
+    const field = el("div", "field");
+    const label = el("label", "", "Repository");
+    label.htmlFor = "github-repo";
+    const row = el("div", "gh-combo-row");
+    const box = el("div", "gh-combo");
+    const input = el("input");
+    input.id = "github-repo";
+    input.type = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = "Pick a repo or create a new one";
+    input.value = combo.value;
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-controls", "github-repo-list");
+    input.setAttribute("aria-autocomplete", "list");
+    const caret = el("span", "gh-combo-caret", "▾");
+    caret.setAttribute("aria-hidden", "true");
+    const list = el("ul", "gh-combo-list");
+    list.id = "github-repo-list";
+    list.setAttribute("role", "listbox");
+    list.hidden = true;
+    box.append(input, caret, list);
+    const go = button("Use", { primary: true, onClick: confirm });
+    go.classList.add("gh-go");
+    row.append(box, go);
+    field.append(label, row);
 
-    // Last upload
-    if (last) {
-      const row = el("div", "gh-last");
-      const words = el("span");
-      if (last.ok) {
-        words.append(last.unchanged ? "Already up to date: " : "Last upload: ", el("b", "", last.title), `, ${ago(last.at)}`);
-        row.appendChild(words);
-        if (last.url) row.appendChild(outLink("View commit", last.url));
+    let items = [];
+    let active = 0;
+    let filter = "";
+
+    function setButton() {
+      if (combo.creating) {
+        go.textContent = "Create";
+        go.disabled = busy || !/^[A-Za-z0-9._-]{1,100}$/.test(input.value.trim()) || input.value.trim().startsWith(".");
       } else {
-        row.dataset.kind = "error";
-        words.append("Could not save ", el("b", "", last.title), `: ${last.error || "GitHub did not accept it."}`);
-        row.appendChild(words);
-        if (/cannot see|access/i.test(last.error)) row.appendChild(outLink("Give access", accessUrl()));
+        go.textContent = "Use";
+        go.disabled = busy || !combo.choice || combo.choice.name === state.repo;
       }
-      body.appendChild(row);
     }
+    function mark() {
+      items.forEach((item, n) => item.li.setAttribute("aria-selected", String(n === active)));
+      if (items[active]) input.setAttribute("aria-activedescendant", items[active].li.id);
+    }
+    function render() {
+      list.textContent = "";
+      items = [];
+      const add = (node, act, className = "") => {
+        const li = el("li", className);
+        li.id = `github-repo-option-${items.length}`;
+        li.setAttribute("role", "option");
+        li.append(node);
+        li.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          act();
+        });
+        items.push({ li, act });
+        list.appendChild(li);
+      };
+      const typed = input.value.trim();
+      add(combo.creating && typed ? `+ Create “${typed}”` : "+ Create a new repo", startCreate, "gh-new");
+      const q = combo.creating ? "" : filter.toLowerCase();
+      if (repos === null) {
+        const li = el("li", "gh-combo-empty", "Loading your repos");
+        list.appendChild(li);
+      } else {
+        for (const repo of repos.filter((r) => !q || r.name.toLowerCase().includes(q))) add(repo.name, () => pick(repo));
+      }
+      active = !combo.creating && q && items.length > 1 ? 1 : 0;
+      mark();
+    }
+    function open() {
+      if (list.hidden) filter = "";
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      if (repos === null) loadRepos();
+      render();
+    }
+    function close() {
+      list.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+    }
+    function pick(repo) {
+      combo.creating = false;
+      combo.choice = repo;
+      combo.value = repo.name;
+      input.value = repo.name;
+      close();
+      setButton();
+    }
+    function startCreate() {
+      if (!combo.creating) {
+        combo.creating = true;
+        input.value = state.defaultRepoName || "myleet-submissions";
+        combo.value = input.value;
+      }
+      combo.choice = null;
+      close();
+      setButton();
+      input.focus();
+      input.select();
+    }
+    async function confirm() {
+      if (go.disabled) return;
+      busy = true;
+      setButton();
+      if (combo.creating) {
+        const answer = await ask({ type: "lc-tutor:github-create", name: input.value.trim() });
+        busy = false;
+        if (answer && answer.ok) {
+          combo = null;
+          note = null;
+        } else if (answer && answer.needsAccess) {
+          window.open(answer.installUrl, "_blank", "noopener");
+        } else {
+          note = { text: (answer && answer.error) || "Could not create the repo.", kind: "bad" };
+        }
+      } else {
+        const answer = await ask({ type: "lc-tutor:github-use", repo: combo.choice.name });
+        busy = false;
+        if (answer && answer.ok) {
+          combo = null;
+          note = null;
+        } else if (answer && answer.needsAccess) {
+          window.open(answer.installUrl, "_blank", "noopener");
+        } else {
+          note = { text: (answer && answer.error) || "Could not use that repo.", kind: "bad" };
+        }
+      }
+      refresh();
+    }
+
+    input.addEventListener("click", () => {
+      if (list.hidden) {
+        open();
+        input.select();
+      }
+    });
+    input.addEventListener("focus", () => {
+      open();
+      input.select();
+    });
+    input.addEventListener("input", () => {
+      combo.value = input.value;
+      if (!combo.creating) {
+        filter = input.value.trim();
+        combo.choice = null;
+      }
+      setButton();
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      render();
+    });
+    input.addEventListener("blur", () => setTimeout(close, 100));
+    input.addEventListener("keydown", (event) => {
+      if (list.hidden) {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          open();
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          confirm();
+        }
+        return;
+      }
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        active = Math.min(items.length - 1, active + 1);
+        mark();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        active = Math.max(0, active - 1);
+        mark();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (items[active]) items[active].act();
+      } else if (event.key === "Escape") {
+        close();
+      }
+    });
+    setButton();
+    field.refreshList = () => {
+      if (!list.hidden) render();
+    };
+    return field;
   }
 
   // ---- actions -----------------------------------------------------------
 
-  async function refresh() {
-    state = await ask({ type: "lc-tutor:github-state" });
-    draw();
+  async function refresh({ settle = false } = {}) {
+    state = await ask({ type: "lc-tutor:github-state", refresh: settle });
+    const list = body.querySelector(".gh-combo-list");
+    const listOpen = Boolean(list && !list.hidden);
+    // Redrawing under an open list would close it; the corner still updates.
+    if (listOpen && state && state.connected && !state.pending) drawCorner();
+    else draw();
     if (state && state.pending) schedulePoll(5);
-    if (state && state.connected && !repos) loadRepos(false);
   }
 
-  async function loadRepos(force) {
-    if (force) repos = null;
-    reposError = "";
+  async function loadRepos() {
     const answer = await ask({ type: "lc-tutor:github-repos" });
-    if (answer && answer.ok) repos = answer.repos;
-    else {
-      repos = [];
-      reposError = (answer && answer.error) || "Could not list your repos.";
-    }
-    draw();
+    repos = answer && answer.ok ? answer.repos : [];
+    const field = body.querySelector(".field");
+    if (field && field.refreshList) field.refreshList();
   }
 
-  async function save(change) {
-    const answer = await ask({ type: "lc-tutor:github-set", ...change });
-    if (!answer || !answer.ok) reposError = (answer && answer.error) || "Could not save.";
-    await refresh();
+  async function act(message, failure = "Could not reach GitHub.") {
+    const answer = await ask(message);
+    note = answer && answer.ok ? null : { text: (answer && answer.error) || failure, kind: "bad" };
+    refresh();
+  }
+
+  async function syncAll() {
+    busy = true;
+    const answer = await ask({ type: "lc-tutor:github-sync-all" });
+    busy = false;
+    if (answer && answer.ok) note = null;
+    else {
+      const reason = answer && answer.reason;
+      note = {
+        kind: "bad",
+        text: reason === "no-tab" ? "Open a LeetCode problem first" : reason === "signed-out" ? "Sign in to LeetCode first" : "Could not start",
+      };
+      setTimeout(() => {
+        note = null;
+        refresh();
+      }, 6000);
+    }
+    refresh();
   }
 
   function startConnect() {
@@ -324,15 +540,21 @@
   async function disconnect() {
     await ask({ type: "lc-tutor:github-disconnect" });
     repos = null;
+    combo = null;
+    note = null;
     refresh();
   }
 
-  // An upload finishing while the page is open updates the last-upload line.
+  // A commit, a Sync all step or a sign-in finishing elsewhere updates the card.
   if (api.storage && api.storage.onChanged) {
+    const keys = ["githubSync", "githubAuth", "githubSynced", "githubQueue", "githubBulk", "solvedProblems"];
     api.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && (changes.githubSync || changes.githubAuth) && !busy) refresh();
+      if (area === "local" && keys.some((k) => changes[k]) && !busy) refresh();
     });
   }
+  // Coming back from GitHub (access granted, repo renamed or made public):
+  // the worker checks again.
+  window.addEventListener("focus", () => refresh({ settle: true }));
 
-  refresh();
+  refresh({ settle: true });
 })();

@@ -327,24 +327,57 @@ html { scrollbar-gutter: stable; }
 /* GitHub: connect with a short code, then the repo every accepted solution is saved to. */
 #github-body { display: grid; gap: 14px; }
 #github-body > * { margin: 0; }
+#github-card .helper-head { align-items: flex-start; }
 .gh-connect { display: inline-flex; align-items: center; gap: 8px; background: var(--text); color: var(--surface); border-color: transparent; }
 .gh-connect:hover:not(:disabled) { background: var(--text); filter: brightness(0.92); }
 .gh-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .gh-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .gh-code { font: 600 24px/34px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 3px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--fill); user-select: all; }
-.gh-spin { display: inline-block; flex: none; width: 12px; height: 12px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: gh-spin 0.9s linear infinite; vertical-align: -1px; margin-right: 6px; }
-@keyframes gh-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .gh-spin { animation: none; } }
 .gh-account { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .gh-avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); object-fit: cover; }
 .gh-account-text { display: grid; min-width: 0; }
 .gh-login { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gh-account-text a { color: var(--muted); font-size: 13px; line-height: 18px; text-decoration: none; }
 .gh-account-text a:hover { text-decoration: underline; }
-#github-body > .field + .hint { margin-top: -8px; }
-#github-card .toggle { padding: 0; border: 0; }
-.gh-last { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--fill); font-size: 13px; line-height: 18px; }
-.gh-last[data-kind="error"] { background: color-mix(in srgb, var(--red) 12%, transparent); }
-.gh-last a { flex: none; color: var(--focus); }
 .gh-error { color: var(--red); }
-#github-card .hint a { color: var(--focus); }
+
+/* The corner: plain text, no light. Two lines while a repo is chosen (the
+   second one keeps its height when empty) so the card never changes size. */
+.gh-corner { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; text-align: right; }
+.gh-corner p { margin: 0; white-space: nowrap; }
+#github-state-text { font-size: 13px; line-height: 20px; color: var(--muted); }
+#github-state-text:empty { display: none; }
+.gh-corner[data-kind="ok"] #github-state-text { color: var(--green-text); }
+.gh-corner[data-kind="warn"] #github-state-text { color: var(--amber); }
+.gh-corner[data-kind="bad"] #github-state-text { color: var(--red); }
+.gh-corner-link { color: inherit; text-decoration: none; font-weight: 500; }
+.gh-corner-link:hover { text-decoration: underline; }
+#github-state-sub { display: none; align-items: center; gap: 8px; height: 18px; color: var(--muted); font-size: 12px; line-height: 18px; }
+#github-card.gh-tall #github-state-sub { display: flex; }
+.gh-mini-bar { display: block; width: 72px; height: 3px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
+.gh-mini-bar > span { display: block; height: 100%; background: var(--green); transition: width 0.3s ease; }
+
+/* The repo field: one list (create first, then their repos) and a confirm button. */
+.gh-combo-row { display: flex; align-items: center; gap: 8px; }
+.gh-combo { position: relative; flex: 1; min-width: 0; }
+.gh-combo input { width: 100%; padding-right: 28px; }
+.gh-combo-caret { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-size: 12px; }
+.gh-combo-list { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); max-height: 260px; overflow: auto; }
+.gh-combo-list[hidden] { display: none; }
+.gh-combo-list li { padding: 7px 10px; border-radius: 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-combo-list li[aria-selected="true"], .gh-combo-list li:hover { background: var(--fill); }
+.gh-combo-list .gh-new { color: var(--green-text); font-weight: 500; }
+.gh-combo-list .gh-combo-empty { color: var(--muted); cursor: default; background: none; }
+.gh-go { flex: none; }
+
+/* Private | Public, Accepted | All and Sync all now, evenly spaced. The
+   button has one width for both of its labels so nothing moves. */
+.gh-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.gh-seg { position: relative; grid-auto-columns: 72px; }
+.gh-seg .prompt-tab { padding: 0; }
+.gh-sync { width: 108px; padding: 0; flex: none; }
+.gh-seg[data-tip]::after { content: attr(data-tip); position: absolute; left: 50%; top: calc(100% + 8px); transform: translate(-50%, -4px); white-space: nowrap; padding: 6px 10px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); color: var(--text); font-size: 12px; line-height: 16px; pointer-events: none; opacity: 0; transition: opacity 0.15s, transform 0.15s; z-index: 6; }
+.gh-seg[data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 0.4s; }
+.gh-seg:first-child[data-tip]::after { left: -1px; transform: translate(0, -4px); }
+.gh-seg:first-child[data-tip]:hover::after { transform: translate(0, 0); }
+@media (prefers-reduced-motion: reduce) { .gh-seg[data-tip]::after { transition: none; } }
