@@ -1133,7 +1133,7 @@ import { PROVIDERS } from "./shared/providers.js";
     });
     box.appendChild(barToggle);
     box.appendChild(
-      toggle("autoClearContext", "Start fresh on each problem", "", o.autoClearContext, {
+      toggle("autoClearContext", "Clear context on new problem", "", o.autoClearContext, {
         locked: !inBrowser && helperLocked("autoClearContext"),
       })
     );
@@ -1269,6 +1269,16 @@ import { PROVIDERS } from "./shared/providers.js";
 
   function showResult(id, kind, text) {
     const el = $(id);
+    // A change saves by itself, so the save line does not announce saving or
+    // a finished save; it only holds what needs the student (an error, a
+    // missing key). data-saved still marks the outcome for the e2e tests.
+    if (id === "save-result") {
+      if (kind === "ok" || text === "Saving...") {
+        el.dataset.saved = kind === "ok" ? "yes" : "pending";
+        kind = "";
+        text = "";
+      } else delete el.dataset.saved;
+    }
     // Backends word their errors as clauses ("the Claude API key was
     // refused ..."), so a message shown on its own starts with a capital.
     el.textContent = kind === "error" && text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
@@ -1991,7 +2001,7 @@ import { PROVIDERS } from "./shared/providers.js";
   const ERROR_FIELD_LABELS = {
     ...FIELD_LABELS,
     localMaxHistoryTurns: "Exchanges a local model remembers",
-    autoClearContext: "Start fresh on each problem",
+    autoClearContext: "Clear context on new problem",
   };
   function readableError(error) {
     let text = String((error && error.message) || "Something went wrong.");
@@ -2031,6 +2041,7 @@ import { PROVIDERS } from "./shared/providers.js";
   function saveSoon(delay = 300) {
     clearTimeout(saveTimer);
     if (!catalog || !selected) return;
+    $("save-result").dataset.saved = "pending";
     saveTimer = setTimeout(autoSave, delay);
   }
 
@@ -2494,7 +2505,7 @@ import { PROVIDERS } from "./shared/providers.js";
   // not saved this way.) The saved note goes as soon as something changes.
   $("form").addEventListener("change", (e) => {
     if (!(e.target instanceof Element) || !e.target.closest("#providers, #behavior, #local-server")) return;
-    if ($("save-result").getAttribute("data-kind") === "ok") showResult("save-result", "", "");
+    if ($("save-result").dataset.saved === "yes") showResult("save-result", "", "");
     saveSoon();
   });
   $("form").addEventListener("submit", (e) => e.preventDefault());

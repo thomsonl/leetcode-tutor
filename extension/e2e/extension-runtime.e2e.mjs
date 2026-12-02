@@ -109,7 +109,7 @@ try {
     await await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('local'); t.dispatchEvent(new Event('change', { bubbles: true })); const pv = document.getElementById('add-provider'); pv.value = 'local'; pv.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-model'); s.value = '__other__'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await await options.type('#add-model', 'stub-model');
     await await options.click('#add-profile-button');
-    await options.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the save' });
+    await options.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'the save' });
     options.close();
   });
 

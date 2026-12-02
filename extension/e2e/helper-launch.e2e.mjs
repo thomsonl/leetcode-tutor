@@ -276,17 +276,17 @@ try {
   await scenario('with the helper running, the Claude subscription can be saved', async () => {
     await options.waitFor(formReady, { what: 'the form to be ready', timeout: 15000 });
     await leaveClaudeModel(options);
-    await options.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the save', timeout: 15000 });
+    await options.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'the save', timeout: 15000 });
   });
 
   await scenario('a local model runs through the installed helper, so Ollama needs no OLLAMA_ORIGINS', async () => {
     await pickModel(options, 'local', 'Local model', 'llama3.2');
-    await options.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the local model saved', timeout: 20000 });
+    await options.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'the local model saved', timeout: 20000 });
     const view = await options.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`);
     check(view.runtime === 'helper', `runtime: ${view.runtime}`);
     // Back to Claude for what follows.
     await pickModel(options, 'claude', 'Claude subscription');
-    await options.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'Claude saved again', timeout: 20000 });
+    await options.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'Claude saved again', timeout: 20000 });
   });
 
   await scenario('the Helper light: red when too old to work, yellow when it works but an update is out, green otherwise', async () => {
@@ -433,7 +433,7 @@ try {
     await second.waitFor(`fetch('http://localhost:${relayPort}/settings/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'get', params: {} }) }).then((r) => r.ok, () => false)`, { what: 'the companion to answer', timeout: 15000 });
     // The choice made while the helper was down saves itself once it runs.
     await second.waitFor(formReady, { what: 'the form to be ready', timeout: 15000 });
-    await second.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the save', timeout: 30000 }).catch(async (err) => {
+    await second.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'the save', timeout: 30000 }).catch(async (err) => {
       throw new Error(`${err.message}: ${await second.eval(`document.getElementById('save-result').textContent + ' | ' + document.getElementById('helper-state-text').textContent`)}`);
     });
     const view = await second.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`);
@@ -452,7 +452,7 @@ try {
     }
     await sleep(500);
     await leaveClaudeModel(second);
-    await second.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the save after a restart', timeout: 40000 }).catch(async (err) => {
+    await second.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'the save after a restart', timeout: 40000 }).catch(async (err) => {
       throw new Error(`${err.message}: ${await second.eval(`document.getElementById('save-result').textContent`)}`);
     });
   });
@@ -578,7 +578,7 @@ try {
     // While the helper is missing the wait note says it all; once the helper
     // runs the choice is saved by itself, never next to the wait note.
     await options3.waitFor(`document.getElementById('helper-state-text').textContent === 'Running'`, { what: 'Running', timeout: 20000 });
-    await options3.waitFor(`document.getElementById('save-result').textContent.startsWith('Saved')`, { what: 'the choice saved by itself', timeout: 30000 });
+    await options3.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'the choice saved by itself', timeout: 30000 });
     check(await options3.eval(`document.getElementById('wait-note').hidden`), 'the wait note and the saved note showed together');
     // The carried model is in the list once the helper answers.
     await options3.waitFor(hasRow('Opus 5.5'), { what: 'the carried model', timeout: 15000 });

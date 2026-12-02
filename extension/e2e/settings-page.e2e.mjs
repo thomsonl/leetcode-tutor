@@ -127,7 +127,7 @@ async function scenario(name, mock, run) {
 }
 
 // "Saving..." is shown while a request is in flight; a result replaces it.
-const SAVE_DONE = `(() => { const t = document.getElementById('save-result').textContent; return t.length > 0 && t !== 'Saving...'; })()`;
+const SAVE_DONE = `(() => { const r = document.getElementById('save-result'); return r.dataset.saved === 'yes' || r.textContent.length > 0; })()`;
 const text = (page, selector) => page.eval(`(document.querySelector(${JSON.stringify(selector)}) || {}).textContent || ''`);
 const profileRows = (page) => page.eval(`[...document.querySelectorAll('#profiles .profile')].map((r) => ({
   id: r.dataset.id,
@@ -144,7 +144,7 @@ const lastCall = (page, method) => [...page.mockedRequests].reverse().find((r) =
 // the browser's "change" event; a test that set a value from a script sends
 // that event itself.
 const leave = (page, selector) => page.eval(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new Event('change', { bubbles: true }))`);
-const SAVED = `document.getElementById('save-result').textContent.startsWith('Saved')`;
+const SAVED = `document.getElementById('save-result').dataset.saved === 'yes'`;
 // The page's own save is what runs; this waits for its answer.
 const savedCalls = (page, method) => page.mockedRequests.filter((r) => r.body && r.body.method === method).length;
 // Picks a provider the way a student now does: adds a model for it, which
@@ -270,7 +270,6 @@ await scenario('typing an API key tests and saves it, sends only the chosen prov
   assert.deepEqual(Object.keys(tested.providers), ['anthropic'], 'only the selected provider is sent');
   await leave(page, '#anthropic-apiKey');
   await page.waitFor(SAVED, { what: 'save confirmation' });
-  assert.match(await text(page, '#save-result'), /Claude API key/);
   assert.match(await text(page, '#connection-text'), /Tutor running: Claude API key/);
   // After saving, the page knows a key exists but is never given it.
   assert.match(await text(page, '#anthropic-apiKey') + (await page.eval(`document.getElementById('providers').textContent`)), /A key is saved/);
@@ -401,7 +400,7 @@ await scenario('layout: Test connection keeps its width beside a long message, a
   assert.equal(after.h, 32);
   // The status bar at the foot is there only while it has a message; with
   // one, it floats over what scrolls under it (nothing shows through).
-  await page.eval(`(() => { const r = document.getElementById('save-result'); r.textContent = 'Saved. The tutor now uses Claude subscription.'; r.setAttribute('data-kind', 'ok'); })()`);
+  await page.eval(`(() => { const r = document.getElementById('save-result'); r.textContent = 'Not saved. The Claude API key was refused.'; r.setAttribute('data-kind', 'error'); })()`);
   assert.notEqual(await page.eval(`getComputedStyle(document.querySelector('.savebar')).display`), 'none', 'the bar shows with a message');
   await page.eval(`(() => { const r = document.getElementById('test').getBoundingClientRect(); window.scrollBy(0, r.top + r.height / 2 - (innerHeight - 28)); })()`);
   const bg = await page.eval(`getComputedStyle(document.querySelector('.savebar')).backgroundColor`);
@@ -428,7 +427,6 @@ await scenario('settings save by themselves: a toggle saves at once, a field whe
   await page.eval(`document.getElementById('autoClearContext').click()`);
   await page.waitFor(SAVED, { what: 'the toggle saved' });
   assert.equal(lastCall(page, 'save').body.params.patch.options.autoClearContext, false);
-  await page.screenshot(path.join(shots, 'saved-dark.png'), { scheme: 'dark' });
   // Typing alone saves nothing yet; leaving the field does.
   const before = savedCalls(page, 'save');
   await page.type('#localMaxHistoryTurns', '4');
@@ -443,7 +441,7 @@ await scenario('settings save by themselves: a toggle saves at once, a field whe
   await page.eval(`document.getElementById('helper-card').dispatchEvent(new Event('change', { bubbles: true }))`);
   await new Promise((r) => setTimeout(r, 700));
   assert.equal(savedCalls(page, 'save'), settled);
-  assert.match((await result()).text, /^Saved/);
+  assert.deepEqual(await result(), { text: '', kind: null }, 'a finished save is not announced');
   // A reload starts with no note.
   await page.send('Page.reload');
   await page.waitFor(`document.readyState === 'complete' && document.getElementById('connection-text').textContent !== 'Connecting'`, { what: 'the reloaded page' });
@@ -557,7 +555,7 @@ function stubServer({ status = 200 } = {}) {
     assert.match(chat.origin, /^chrome-extension:\/\//, 'the worker itself made the request');
     // Choosing the model saved it, with no button to press.
     await page.waitFor(SAVED, { what: 'the save', timeout: 20000 });
-    assert.equal(await text(page, '#save-result'), 'Saved. The tutor now runs in the browser with Local model, qwen3:8b.');
+    assert.equal(await text(page, '#save-result'), '', 'a finished save is not announced');
     assert.equal(await text(page, '#connection-text'), 'Tutor running in the browser: Local model, qwen3:8b');
     const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
     assert.deepEqual([stored.tutorSettings.provider, stored.tutorSettings.runtimes.local, stored.tutorSettings.providers.local.model], ['local', 'extension', 'qwen3:8b']);
@@ -576,7 +574,7 @@ function stubServer({ status = 200 } = {}) {
     const rows = await profileRows(page);
     assert.equal(rows.length, 1);
     await page.click(`#profile-${rows[0].id}-remove`);
-    await page.waitFor(`document.getElementById('save-result').textContent === 'Removed. No model is set up.'`, { what: 'the removal to be saved', timeout: 20000 });
+    await page.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'the removal to be saved', timeout: 20000 });
     assert.equal((await profileRows(page)).length, 0, 'the row is gone and stays gone');
     const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
     assert.equal(stored.tutorSettings.provider, null);
@@ -602,7 +600,7 @@ await scenario('browser runtime, first run: choosing API key in the add form det
   await page.eval(`(() => { const m = document.getElementById('add-model'); m.value = 'claude-sonnet-5-5'; m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.click('#add-profile-button');
   await page.waitFor(SAVED, { what: 'the save' });
-  assert.match(await text(page, '#save-result'), /Claude API key, Sonnet 5.5/);
+  assert.match(await text(page, '#connection-text'), /Claude API key, Sonnet 5.5/);
 });
 
 await scenario('browser runtime: a Claude key is saved in extension storage only, and never shown back', null, async (page) => {
@@ -610,7 +608,7 @@ await scenario('browser runtime: a Claude key is saved in extension storage only
   await useProvider(page, 'anthropic', '', secret);
   assert.equal(await page.eval(`document.getElementById('helper-card').hidden`), false, 'the Helper card is always there');
   await page.waitFor(SAVED, { what: 'the save' });
-  assert.match(await text(page, '#save-result'), /Claude API key, Opus 5.5/);
+  assert.match(await text(page, '#connection-text'), /Claude API key, Opus 5.5/);
   assert.match(await text(page, '#providers'), /A key is saved/);
   assert.equal(await page.eval(`document.documentElement.outerHTML.includes(${JSON.stringify(secret)})`), false, 'the key is not in the page');
   const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
