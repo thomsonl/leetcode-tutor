@@ -392,7 +392,7 @@ test('settings from before profiles become one active profile, and the port list
   await service.handleMessage({ type: 'lc-tutor:settings-save', params: { patch: { profiles: TWO_LOCAL.profiles, activeProfile: 'gpt' } } }, OPTIONS_PAGE);
   await settle(service);
   const after = port.received.filter((m) => m.type === 'profiles').pop();
-  assert.deepEqual(after.profiles.map((p) => p.name), ['model-a', 'Gemma', 'claude-opus-5-5', 'claude-haiku-5-5']);
+  assert.deepEqual(after.profiles.map((p) => p.name), ['model-a', 'Gemma', 'Opus 5.5', 'claude-haiku-5-5']);
   assert.deepEqual(after.profiles.map((p) => p.runtime), ['extension', 'extension', 'extension', 'helper']);
   // The Claude key exists, so that entry is available; nothing secret goes out.
   assert.equal(after.profiles[2].available, true);
