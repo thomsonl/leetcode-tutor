@@ -2,7 +2,7 @@
 // company-data/fetch-icons.mjs - finds each company's own icon on the open web
 // for the Companies tab, at a size that is never enlarged.
 //
-//   node company-data/fetch-icons.mjs --companies=FILE --out=DIR --cache=FILE [--limit=N] [--only=a,b] [--concurrency=4] [--map=FILE]
+//   node company-data/fetch-icons.mjs --companies=FILE --out=DIR --cache=FILE [--limit=N] [--only=a,b] [--concurrency=4] [--map=FILE] [--sites=FILE]
 //
 // FILE is the company list (/api/companies) answer. For each company with problems:
 //   1. its website comes from Wikidata (official website, P856), checked
@@ -324,6 +324,8 @@ async function fetchCompany(company, outDir, tmp) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
   if (!args.companies || !args.out || !args.cache) throw new Error('usage: --companies=FILE --out=DIR --cache=FILE');
+  // Websites to use for companies the search gets wrong: a JSON file of { slug: 'https://site' }.
+  if (args.sites) Object.assign(SITE_OVERRIDES, JSON.parse(fs.readFileSync(args.sites, 'utf8')));
   let companies = JSON.parse(fs.readFileSync(args.companies, 'utf8')).data.companies.filter((c) => c.hasData);
   if (args.only) companies = companies.filter((c) => args.only.split(',').includes(c.slug));
   if (args.limit) companies = companies.slice(0, Number(args.limit));
