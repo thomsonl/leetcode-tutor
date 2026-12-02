@@ -279,3 +279,17 @@ test('switchProfile waits for the queued swap; a locked provider or model is ref
   const bad = await locked.rpc.handle('setProfiles', { profiles: [{ id: 'x', provider: 'nope' }] });
   assert.equal(bad.ok, false);
 });
+
+test('signIn reports whether a subscription CLI is signed in, and unknown when it cannot be asked', async (t) => {
+  const answers = { claude: { ok: true }, chatgpt: { ok: false, signedOut: true } };
+  const { rpc } = harness(t, {
+    checkClaudeLogin: async () => answers.claude,
+    checkCodexLogin: async () => answers.chatgpt,
+  });
+  assert.deepEqual((await rpc.handle('signIn', { provider: 'claude' })).result, { provider: 'claude', signedIn: true });
+  assert.deepEqual((await rpc.handle('signIn', { provider: 'chatgpt' })).result, { provider: 'chatgpt', signedIn: false });
+  answers.claude = { ok: false, message: 'the Claude CLI was not found' };
+  assert.equal((await rpc.handle('signIn', { provider: 'claude' })).result.signedIn, null, 'a CLI that could not run is unknown, not signed out');
+  const bad = await rpc.handle('signIn', { provider: 'openai' });
+  assert.equal(bad.ok, false, 'an API key provider has no sign-in');
+});

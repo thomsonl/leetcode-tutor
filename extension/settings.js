@@ -28,12 +28,15 @@
   const RELAY = "http://localhost:8135";
   // The add row: Type, then Provider (which the type decides), Model (which the provider decides), Nickname.
   // A subscription signs in through the helper, an API key is pasted here, and a local model needs no provider.
+  // The API type starts on no provider: picking one fills in the start of its keys, pasting a whole key picks it.
+  const NO_PROVIDER = "-";
+  const API_KEY_START = { anthropic: "sk-ant-", openai: "sk-", gemini: "AIza", grok: "xai-" };
   const ADD_TYPES = [
     ["subscription", "Subscription", ["claude", "chatgpt"]],
-    ["api", "API", ["anthropic", "openai", "gemini", "grok"]],
+    ["api", "API", [NO_PROVIDER, "anthropic", "openai", "gemini", "grok"]],
     ["local", "Local", ["local"]],
   ];
-  const ADD_PROVIDER_NAMES = { claude: "Claude", chatgpt: "ChatGPT", anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", grok: "Grok", local: "Not needed" };
+  const ADD_PROVIDER_NAMES = { "-": "-", claude: "Claude", chatgpt: "ChatGPT", anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", grok: "Grok", local: "Not needed" };
   const typeOfProvider = (id) => (ADD_TYPES.find(([, , ids]) => ids.includes(id)) || ADD_TYPES[2])[0];
 
   // Which provider an API key belongs to, judged only from how it begins, here in the page. Keep this exactly
@@ -741,6 +744,46 @@
   }
 
   // What the tutor runs on right now, from what is saved.
+  // The light at the top of the Model card: whether the helper's CLI is signed in to the subscription whose
+  // add row or default model is showing. Asked of the helper (never guessed), at most every 20 seconds.
+  const signedIn = {}; // provider -> true | false | null (could not be asked)
+  const signInAskedAt = {};
+  function lightProvider() {
+    const open = addOpen || draftProfiles.length === 0;
+    const id = open ? addProvider : selected;
+    return id === "claude" || id === "chatgpt" ? id : null;
+  }
+  function renderSignInLight() {
+    const light = $("signin-light");
+    if (!light) return;
+    const id = lightProvider();
+    light.hidden = !id;
+    if (!id) return;
+    let state = "";
+    let text = "";
+    if (!helper) text = "Helper needed";
+    else if (signedIn[id] === true) {
+      state = "ok";
+      text = "Signed in";
+    } else if (signedIn[id] === false) {
+      state = "warn";
+      text = "Not signed in";
+    } else text = signedIn[id] === null ? "Sign-in unknown" : "Checking";
+    if (state === "ok") light.setAttribute("data-ok", "");
+    else light.removeAttribute("data-ok");
+    if (state === "warn") light.setAttribute("data-state", "warn");
+    else light.removeAttribute("data-state");
+    $("signin-text").textContent = text;
+    light.setAttribute("aria-label", `${catalog[id].label}: ${text}`);
+    if (helper && Date.now() - (signInAskedAt[id] || 0) > 20000) {
+      signInAskedAt[id] = Date.now();
+      rpc("signIn", { provider: id }).then((res) => {
+        signedIn[id] = res.ok ? res.result.signedIn : null;
+        renderSignInLight();
+      });
+    }
+  }
+
   function renderConnection() {
     const saved = ext.settings.provider;
     if (saved && ext.settings.runtime === "extension") {
@@ -912,7 +955,9 @@
   function presetsFor(provider) {
     if (provider === "claude") return CLAUDE_PRESETS;
     if (provider === "anthropic") return ANTHROPIC_PRESETS;
-    if (provider === "gemini" || provider === "grok") return apiModels[provider] && apiModels[provider].length ? apiModels[provider].map((n) => [n, n]) : null;
+    if (provider === "gemini" || provider === "grok") {
+      return apiModels[provider] && apiModels[provider].length ? apiModels[provider].map((n) => [n, n]) : [["", "Models load once the key is added"]];
+    }
     if (provider !== "chatgpt" && provider !== "openai") return null;
     // Both name their models the same way, so either's list tells the tiers.
     const tiers = liveTiers[provider] || liveTiers.chatgpt || liveTiers.openai || FALLBACK_TIERS;
@@ -1034,14 +1079,10 @@
   // provider is drawn: the others are reached by adding a model for them.
   function providerCard(id) {
     const spec = catalog[id];
-    // The sign-in step for the subscriptions; nothing else needs a heading.
-    const needsSignIn = id === "claude" || id === "chatgpt";
-    const head = needsSignIn
-      ? h("div", { class: "provider-head" }, h("div", { class: "provider-hint", text: spec.hint }))
-      : null;
+    // A subscription's sign-in is shown by the light at the top of the Model card, not as text here.
     const modelLock = isLocked(id, "model") ? lockNote("model") : null;
     const fields = h("div", { class: "fields" }, ...spec.fields.filter((f) => f !== "model").map((f) => fieldFor(id, f)), modelLock);
-    return h("div", { class: "provider", "data-selected": true }, head, fields);
+    return h("div", { class: "provider", "data-selected": true }, fields);
   }
 
   function toggle(id, label, hint, checked, { locked = false, disabled = false } = {}) {
@@ -1164,6 +1205,7 @@
     }
     renderBehavior();
     renderHelper();
+    renderSignInLight();
     renderOffline();
     renderConnection();
     renderProfiles();
@@ -1517,7 +1559,7 @@
   // dropdown of the server's models as its card), an optional name.
   let addOpen = false; // the add row is behind a button, open on an empty list
 
-  function renderAddRow() {
+  function renderAddRow(focusKey = false) {
     const row = $("add-profile");
     const keepModel = $("add-model") ? $("add-model").value : "";
     const keepLabel = $("add-label") ? $("add-label").value : "";
@@ -1544,23 +1586,35 @@
     // when it arrives.
     const eff = addEffective();
     const addType = typeOfProvider(eff);
-    loadTiers(eff, addType === "api" ? addKey.trim() : "");
-    const setProvider = (id) => {
+    // An API key's model list is asked for only once the key is whole (not just the start filled in).
+    loadTiers(eff, addType === "api" && detectApiProvider(addKey) === eff ? addKey.trim() : "");
+    const setProvider = (id, { fillKey = false } = {}) => {
       addProvider = id;
       typeModelByHand.add = false;
+      // Picking an API provider fills in the start of its keys (unless the key typed already is its own); "-" clears a start.
+      if (typeOfProvider(id) === "api") {
+        const bareStart = Object.values(API_KEY_START).includes(addKey.trim());
+        if (id === NO_PROVIDER) {
+          if (bareStart) addKey = "";
+        } else if (detectApiProvider(addKey) !== id && (bareStart || !addKey.trim() || fillKey)) addKey = API_KEY_START[id];
+      }
       // With no model saved yet, the card below follows this choice: a local model that runs in the browser becomes
       // the selected provider, so its own fields show and what is typed there is saved as the first model (a
       // subscription only hides the local fields, and an API key is typed in this row, see cardProviderNow).
       if (draftProfiles.length === 0) {
         if (typeOfProvider(id) !== "api" && runtimeOf(id) === "extension") selected = id;
         render();
-      } else renderAddRow();
+        if (fillKey && $("add-apikey")) {
+          $("add-apikey").focus();
+          $("add-apikey").setSelectionRange($("add-apikey").value.length, $("add-apikey").value.length);
+        }
+      } else renderAddRow(fillKey);
     };
     const typeSelect = h("select", { id: "add-type", onchange: () => setProvider(ADD_TYPES.find(([t]) => t === typeSelect.value)[2][0]) });
     for (const [value, text] of ADD_TYPES) typeSelect.appendChild(h("option", { value, text, selected: value === addType }));
     const [, , providerIds] = ADD_TYPES.find(([t]) => t === addType);
-    const select = h("select", { id: "add-provider", disabled: addType === "local", onchange: () => setProvider(select.value) });
-    for (const id of providerIds) if (catalog[id]) select.appendChild(h("option", { value: id, text: ADD_PROVIDER_NAMES[id], selected: id === addProvider }));
+    const select = h("select", { id: "add-provider", disabled: addType === "local", onchange: () => setProvider(select.value, { fillKey: true }) });
+    for (const id of providerIds) if (id === NO_PROVIDER || catalog[id]) select.appendChild(h("option", { value: id, text: ADD_PROVIDER_NAMES[id], selected: id === addProvider }));
     // An API key is pasted here. Its prefix names the provider, so pasting one switches the Provider to match;
     // a key with no known prefix leaves the choice as it was, and is never tried against another provider.
     let keyRow = null;
@@ -1570,7 +1624,7 @@
         id: "add-apikey",
         autocomplete: "off",
         spellcheck: "false",
-        placeholder: { anthropic: "sk-ant-...", openai: "sk-...", gemini: "AIza...", grok: "xai-..." }[eff] || "Paste your API key",
+        placeholder: "Paste your API key",
         value: addKey,
         oninput: () => {
           addKey = keyInput.value;
@@ -1583,12 +1637,16 @@
             again.focus();
             again.setSelectionRange(again.value.length, again.value.length);
           } else if (found) loadTiers(eff, addKey.trim());
+          renderSignInLight();
         },
       });
-      keyRow = h("div", { class: "field" }, h("label", { for: "add-apikey", text: "API key" }), keyInput);
+      keyRow = h("div", { class: "field wide" }, h("label", { for: "add-apikey", text: "API key" }), keyInput);
     }
     let model;
-    if (addProvider === "local" && !typeModelByHand.add) {
+    if (eff === NO_PROVIDER) {
+      // No provider yet, so no models to list.
+      model = h("select", { id: "add-model", disabled: true }, h("option", { value: "", text: "-" }));
+    } else if (addProvider === "local" && !typeModelByHand.add) {
       // "Other" in this dropdown types a name here, not in the card.
       model = modelSelect("local", keepModel && (foundModels.local || []).includes(keepModel) ? keepModel : "", { id: "add-model", autocomplete: "off", spellcheck: "false" }, "add");
     } else if (presetsFor(eff) && !typeModelByHand.add) {
@@ -1610,7 +1668,6 @@
       ...[
       h("div", { class: "field" }, h("label", { for: "add-type", text: "Type" }), typeSelect),
       h("div", { class: "field" }, h("label", { for: "add-provider", text: "Provider" }), select),
-      keyRow,
       h(
         "div",
         { class: "field" },
@@ -1620,6 +1677,7 @@
           : model
       ),
       h("div", { class: "field" }, h("label", { for: "add-label" }, "Nickname", h("span", { class: "opt", text: " (optional)" })), label),
+      keyRow,
       h(
         "div",
         { class: "add-actions" },
@@ -1642,12 +1700,25 @@
       ].filter(Boolean)
     );
     if (addProvider === "local") row.appendChild(h("p", { class: "hint add-note", id: "local-models-note", text: modelsNote.local || "" }));
+    renderSignInLight();
+    // Picking a provider put the start of its key in the field: the cursor goes there, ready for the rest.
+    if (focusKey && $("add-apikey")) {
+      const input = $("add-apikey");
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
   }
 
   function addProfile() {
     const provider = $("add-provider").value;
+    if (provider === NO_PROVIDER) {
+      profilesNote("error", "Choose a provider first.");
+      $("add-provider").focus();
+      return;
+    }
     const typedKey = typeOfProvider(provider) === "api" ? addKey.trim() : "";
-    if (typeOfProvider(provider) === "api" && !typedKey) {
+    // Just the filled-in start of a key is not a key.
+    if (typeOfProvider(provider) === "api" && typedKey.length <= (API_KEY_START[provider] || "").length) {
       profilesNote("error", `Paste your ${ADD_PROVIDER_NAMES[provider]} API key first.`);
       $("add-apikey").focus();
       return;
@@ -2286,7 +2357,7 @@
       if (e.target.id !== "add-model" || draftProfiles.length !== 0) return;
       if (type === "change" && e.target.value === OTHER) return;
       const eff = addEffective();
-      if (eff) formModel[eff] = e.target.value.trim() || null;
+      if (eff && eff !== NO_PROVIDER) formModel[eff] = e.target.value.trim() || null;
     });
   }
   // What the default model's card shows is what Save makes the default.
@@ -2303,6 +2374,11 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && catalog && selected && runtimeOf(selected) === "helper") refreshAttention();
     if (document.visibilityState === "visible") refreshPromptTags();
+    // Back from signing in in a terminal: ask again at once.
+    if (document.visibilityState === "visible") {
+      for (const id of Object.keys(signInAskedAt)) signInAskedAt[id] = 0;
+      renderSignInLight();
+    }
   });
   // A field of the selected model's provider or an Advanced option saves when
   // it is left or chosen. (The add row, the Helper card and the prompts are

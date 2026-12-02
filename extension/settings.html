@@ -33,7 +33,10 @@
 
       <form id="form" novalidate>
         <section class="card" id="model-card" aria-labelledby="model-heading">
-          <h2 id="model-heading">Model</h2>
+          <div class="card-head">
+            <h2 id="model-heading">Model</h2>
+            <p id="signin-light" class="connection signin-light" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="signin-text"></span></p>
+          </div>
           <div id="profiles" class="profiles" role="radiogroup" aria-label="Default model"></div>
           <div class="add-profile" id="add-profile"></div>
           <p id="profiles-note" class="hint" role="status" aria-live="polite"></p>

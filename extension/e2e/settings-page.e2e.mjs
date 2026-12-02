@@ -47,7 +47,7 @@ fs.mkdirSync(shots, { recursive: true });
 const SETTINGS_FILE = '/home/you/.config/leetcode-capture/settings.json';
 
 // A scripted companion: real settings logic, canned model list and test result.
-function companion({ env = {}, stored = emptySettings(), models = ['gpt-oss:20b', 'llama3.2:latest'], testResult, saveError, httpStatus } = {}) {
+function companion({ env = {}, stored = emptySettings(), models = ['gpt-oss:20b', 'llama3.2:latest'], testResult, saveError, httpStatus, signedIn = { claude: true, chatgpt: false } } = {}) {
   let st = stored;
   // Like the companion, a test that finds no sign-in marks it until one passes.
   let attention = null;
@@ -81,6 +81,8 @@ function companion({ env = {}, stored = emptySettings(), models = ['gpt-oss:20b'
           attention = result.signIn ? 'signin' : result.ok ? null : attention;
           return ok(result);
         }
+        case 'signIn':
+          return ok({ provider: body.params.provider, signedIn: signedIn[body.params.provider] ?? null });
         case 'models':
           return ok({ models });
         case 'setProfiles':
@@ -347,8 +349,8 @@ await scenario('a failing connection test is reported as an error, not as succes
     stored: applyPatch(emptySettings(), { provider: 'claude' }),
     testResult: () => (signedIn ? { ok: true, message: 'Connected in 2.1s', reply: 'OK' } : { ok: false, signIn: true, message: SIGN_IN }),
   }), async (page) => {
-    // The card says the same thing the error does.
-    assert.match(await text(page, '#providers'), /To sign in, run claude in a terminal and type \/login\./);
+    // The light at the top of the card reports the sign-in the helper's CLI has.
+    await page.waitFor(`document.getElementById('signin-text').textContent === 'Signed in'`, { what: 'the sign-in light' });
     assert.match(await text(page, '#connection-text'), /^Tutor running: Claude subscription/);
     await page.click('#test');
     await page.waitFor(`document.getElementById('test-result').textContent.includes('/login')`);
@@ -833,6 +835,42 @@ await scenario('the ChatGPT dropdown lists the tiers of the live model list, inc
   await page.eval(`(() => { const s = document.getElementById('add-model'); s.value = 'zenith'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.click('#add-profile-button');
   assert.equal((await profileRows(page)).find((r) => r.isDefault).name, 'Zenith');
+});
+
+await scenario('a subscription shows a light for whether the helper is signed in to that provider, and no sign-in text', companion({ signedIn: { claude: true, chatgpt: false } }), async (page) => {
+  await openAdd(page);
+  const light = () => page.eval(`(() => { const l = document.getElementById('signin-light'); return { hidden: l.hidden, text: document.getElementById('signin-text').textContent, ok: l.hasAttribute('data-ok'), warn: l.getAttribute('data-state') }; })()`);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'subscription'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.waitFor(`document.getElementById('signin-text').textContent === 'Signed in'`, { what: 'the Claude light' });
+  assert.deepEqual(await light(), { hidden: false, text: 'Signed in', ok: true, warn: null });
+  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'chatgpt'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.waitFor(`document.getElementById('signin-text').textContent === 'Not signed in'`, { what: 'the ChatGPT light' });
+  assert.deepEqual(await light(), { hidden: false, text: 'Not signed in', ok: false, warn: 'warn' });
+  assert.equal(await page.eval(`/To sign in/.test(document.getElementById('providers').textContent)`), false, 'the sign-in hint text is gone');
+  await page.screenshot(path.join(shots, 'signin-light.png'), { width: 1100, height: 700 });
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'local'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  assert.equal((await light()).hidden, true, 'a local model has no sign-in light');
+});
+
+await scenario('API type starts on no provider, picking one fills in the start of its keys, and a pasted key picks the provider', null, async (page) => {
+  await openAdd(page);
+  const state = () => page.eval(`({ provider: document.getElementById('add-provider').value, key: document.getElementById('add-apikey').value, model: document.getElementById('add-model').tagName + ':' + document.getElementById('add-model').disabled, keyLast: document.getElementById('add-apikey').closest('.field').nextElementSibling.querySelector('#add-profile-button') !== null })`);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  assert.deepEqual(await state(), { provider: '-', key: '', model: 'SELECT:true', keyLast: true });
+  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'gemini'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  assert.equal((await state()).key, 'AIza', 'the start of a Gemini key is filled in');
+  assert.equal(await page.eval(`document.getElementById('add-model').tagName`), 'SELECT', 'the model is a dropdown even before its list loads');
+  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'anthropic'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  assert.equal((await state()).key, 'sk-ant-', 'another provider replaces the start');
+  await page.type('#add-apikey', 'xai-AbCdEf1234567890AbCdEf');
+  assert.equal((await state()).provider, 'grok', 'a whole key of another provider switches the provider');
+  await page.click('#add-profile-button');
+  assert.match(await text(page, '#profiles-note'), /Choose a model/);
+  await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'openai'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.eval(`(() => { const k = document.getElementById('add-apikey'); k.value = 'sk-'; k.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.click('#add-profile-button');
+  assert.match(await text(page, '#profiles-note'), /Paste your OpenAI API key/, 'the start of a key alone is not a key');
+  await page.screenshot(path.join(shots, 'api-row.png'), { width: 1100, height: 700 });
 });
 
 // ---- live: the real relay and companion ------------------------------------------

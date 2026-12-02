@@ -28,6 +28,7 @@ import {
 } from './settings.js';
 import { checkCodexLogin, listCodexModels } from './codex-backend.js';
 import { isSignInError, signInMessage } from './sign-in.js';
+import { checkClaudeLogin } from './claude-login.js';
 import { PROFILE_ID_RE, findProfile } from '../extension/shared/profiles.js';
 import { CONNECTION_TEST_PROMPT as TEST_PROMPT, MODES, normalizeMode } from '../extension/shared/tutor-prompt.js';
 
@@ -62,6 +63,7 @@ function withTimeout(promise, ms, what) {
 //   getAttention()                  'signin' while the running subscription needs a sign-in, or null (optional)
 //   onTestResult(provider, outcome) a connection test's outcome: 'ok', 'signin' or 'error' (optional)
 //   fetchImpl, codexCommand         injectable for tests
+//   checkClaudeLogin, checkCodexLogin  injectable for tests (the options page's sign-in light)
 export function createSettingsRpc(deps) {
   const fetchImpl = deps.fetchImpl || fetch;
 
@@ -256,7 +258,16 @@ export function createSettingsRpc(deps) {
     }
   }
 
-  const METHODS = { get, save, test, models, setProfiles, switchProfile, switchMode };
+  // Whether a subscription's CLI is signed in, for the options page's light: true, false, or null when the
+  // CLI could not be asked (not installed, no answer), which the page shows as unknown rather than signed out.
+  async function signIn({ provider }) {
+    if (provider !== 'claude' && provider !== 'chatgpt') throw new SettingsError('only a subscription has a sign-in', 'provider');
+    const check = provider === 'claude' ? deps.checkClaudeLogin || checkClaudeLogin : deps.checkCodexLogin || checkCodexLogin;
+    const res = await check({ ...(provider === 'chatgpt' ? deps.codexCommand || {} : {}), env: deps.env });
+    return { provider, signedIn: res.ok ? true : res.signedOut ? false : null };
+  }
+
+  const METHODS = { get, save, test, models, setProfiles, switchProfile, switchMode, signIn };
 
   // Single entry point used by the bridge. Never throws: the result is always
   // { ok: true, result } or { ok: false, error: { message, field } }.
