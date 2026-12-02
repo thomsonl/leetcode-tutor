@@ -20,6 +20,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { mergeDuplicates } from './merge.mjs';
 
 export const SCHEMA = 1;
 const DIFF = { Easy: 'E', Medium: 'M', Hard: 'H' };
@@ -88,6 +89,15 @@ export async function build(opts, { fetchImpl = fetch, log = () => {}, previousI
     }
   }
   if (failures > wanted.length * 0.05) throw new Error(`${failures} of ${wanted.length} companies failed, writing nothing`);
+  // One company the source lists twice becomes one entry (see merge.mjs).
+  const { companies: unique, merged } = mergeDuplicates([...files.values()]);
+  for (const [keep, folded] of merged) {
+    log(`merged ${folded} into ${keep}`);
+    files.delete(`${folded}.json`);
+    files.set(`${keep}.json`, unique.find((c) => c.slug === keep));
+  }
+  companies.length = 0;
+  for (const c of unique) companies.push({ slug: c.slug, name: c.name, count: (c.timeframes.all || Object.values(c.timeframes)[0]).length });
   companies.sort((a, b) => a.slug.localeCompare(b.slug));
   const body = { schema: SCHEMA, companies };
   files.set('index.json', { ...body, generatedAt: new Date().toISOString() });

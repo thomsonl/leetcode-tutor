@@ -70,3 +70,37 @@ test('parseArgs needs --out and rejects unknown options', () => {
   assert.throws(() => parseArgs(['--out=x', '--nope']), /unknown/);
   assert.deepEqual(parseArgs(['--out=x', '--timeframes=all,six-months']).timeframes, ['all', 'six-months']);
 });
+
+import { mergeDuplicates } from './merge.mjs';
+
+const co = (slug, name, ids, tf = 'all') => ({ slug, name, timeframes: { [tf]: ids.map(([id, f]) => [id, `p${id}`, `P${id}`, 'E', f]) } });
+
+test('mergeDuplicates folds a company listed twice under names that differ only in punctuation', () => {
+  const { companies, merged } = mergeDuplicates([co('at-t', 'At T', [[1, 10], [2, 20]]), co('att', 'AT&T', [[2, 50], [3, 30], [4, 5], [5, 5], [6, 5], [7, 5]]), co('google', 'Google', [[1, 99]])]);
+  assert.deepEqual(companies.map((c) => c.slug).sort(), ['att', 'google']);
+  assert.deepEqual(merged, [['att', 'at-t']]);
+  const att = companies.find((c) => c.slug === 'att');
+  assert.equal(att.name, 'AT&T', 'the better known name stays');
+  assert.equal(att.timeframes.all.length, 7, 'the problems of both, once each');
+  assert.equal(att.timeframes.all.find((r) => r[0] === 2)[4], 50, 'the higher frequency wins');
+});
+
+test('mergeDuplicates keeps the name with its punctuation when both have the same number of problems', () => {
+  const { companies } = mergeDuplicates([co('billcom', 'Billcom', [[1, 1]]), co('bill-com', 'Bill.com', [[1, 1]])]);
+  assert.equal(companies.length, 1);
+  assert.equal(companies[0].name, 'Bill.com');
+});
+
+test('mergeDuplicates folds the listed aliases and leaves companies that only share a start apart', () => {
+  const { companies, merged } = mergeDuplicates([
+    co('palantir', 'Palantir', [[1, 1], [2, 2]]),
+    co('palantir-technologies', 'Palantir Technologies', [[2, 5], [3, 3]]),
+    co('attentive', 'Attentive', [[1, 1]]),
+    co('attentive-ai', 'Attentive AI', [[2, 1]]),
+    co('snap', 'Snap', [[1, 1]]),
+    co('snapdeal', 'Snapdeal', [[1, 1]]),
+  ]);
+  assert.deepEqual(merged, [['palantir', 'palantir-technologies']]);
+  assert.deepEqual(companies.map((c) => c.slug).sort(), ['attentive', 'attentive-ai', 'palantir', 'snap', 'snapdeal']);
+  assert.equal(companies.find((c) => c.slug === 'palantir').timeframes.all.length, 3);
+});
