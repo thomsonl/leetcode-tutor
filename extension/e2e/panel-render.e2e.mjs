@@ -1504,6 +1504,27 @@ try {
     check((await page.eval('window.__quiet()')) === 0, 'the strip kept changing after the tabs were removed');
   });
 
+  await scenario('rebuilding the injected panel (LeetCode re-rendering its strip) leaves no page listeners behind', async () => {
+    const count = async () => {
+      const out = {};
+      for (const target of ['document', 'window']) {
+        const { result } = await page.send('Runtime.evaluate', { expression: target });
+        const { listeners } = await page.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+        out[target] = listeners.length;
+      }
+      return out;
+    };
+    const before = await count();
+    for (let i = 0; i < 3; i += 1) {
+      await page.eval(`(() => { const h = document.getElementById('lc-tutor-panel-host'); h.dataset.old = ''; h.remove(); })()`);
+      await page.waitFor(`(() => { const h = document.getElementById('lc-tutor-panel-host'); return h && !('old' in h.dataset) && document.querySelector('[data-lc-tutor-tab]'); })()`, { what: `rebuild ${i + 1}` });
+      await settle();
+    }
+    const after = await count();
+    check(after.document === before.document && after.window === before.window, `listeners before ${JSON.stringify(before)}, after three rebuilds ${JSON.stringify(after)}`);
+    check((await page.eval(`document.querySelectorAll('#lc-tutor-panel-host').length`)) === 1, 'one panel');
+  });
+
   await scenario('a real click anywhere on the composer box focuses the textarea, without breaking selection inside it', async () => {
     await page.eval('window.__openTutor()');
     await settle();
