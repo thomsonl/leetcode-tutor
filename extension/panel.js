@@ -17,9 +17,11 @@
 //   - relay: the helper (the local companion process) runs it. Events stream
 //     from the relay server on localhost:8135 (GET /panel/events) and typed
 //     messages go to POST /panel/message. See relay-server/panel-broker.js for
-//     the protocol and its origin checks.
+//     the protocol and its origin checks. Only used when a provider that runs
+//     through the helper is chosen.
 // Both carry the same event protocol, so everything below the transports is
-// the same either way.
+// the same either way. With no model chosen there is neither, and the panel
+// asks the student to choose one.
 //
 // Everything model-generated is untrusted text. It is only ever rendered with
 // createElement/textContent (never innerHTML), and links are limited to
@@ -4383,6 +4385,21 @@
     },
   };
 
+  // No model is chosen in the options page: there is no tutor to talk to, so
+  // nothing is asked of anyone (above all not localhost, which makes Chrome
+  // ask the student about local network access) and the panel says to pick a
+  // model. The worker sends the runtime again once one is saved.
+  const noTransport = {
+    unreachableHint: "Choose the tutor's model in the extension options first.",
+    send() {
+      return Promise.reject(new Error("no model chosen"));
+    },
+    start() {
+      sourceReachable = false;
+    },
+    stop() {},
+  };
+
   // ---- the background worker (extension runtime) ----------------------------
   //
   // One port per tab to the background worker (shared/tutor-service.js). It
@@ -4476,7 +4493,8 @@
       if (message.type === "runtime") {
         providerChosen = message.chosen !== false;
         wantedMode = message.mode === "interviewer" ? "interviewer" : "tutor";
-        useTransport(message.runtime === "extension" ? extensionTransport : relayTransport);
+        // The relay only for a provider that runs through the helper app.
+        useTransport(message.runtime === "extension" ? extensionTransport : providerChosen ? relayTransport : noTransport);
       } else if (message.type === "helper") {
         helperState = typeof message.state === "string" ? message.state : null;
         scheduleRender();

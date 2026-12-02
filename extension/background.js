@@ -82,10 +82,10 @@ const launcher = createHelperLauncher({
 });
 
 let runtime = null;
-// Whether a provider is saved at all. With none, the panel still follows a
-// tutor started from a terminal (the helper runtime), but the extension does
-// not start the helper for a problem tab: its companion would run its own
-// default provider, which nobody chose, and look saved.
+// Whether a provider is saved at all. With none, nothing reaches the relay
+// (the panel and content.js only use it for a chosen helper provider), and
+// the extension does not start the helper for a problem tab: its companion
+// would run its own default provider, which nobody chose, and look saved.
 let chosen = false;
 // While the options page shows a subscription provider's Helper section it
 // asks for the helper (`want` on its status calls, every 5 s), so the helper

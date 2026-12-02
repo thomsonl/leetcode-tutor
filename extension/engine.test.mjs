@@ -347,12 +347,12 @@ test('a reconnect replays only what it missed, and a worker restart (new epoch) 
   assert.equal(other.events().filter((e) => typeof e.seq === 'number')[0].seq, 1);
 });
 
-test('the helper runtime leaves captures to the relay, and missing setup or permission is explained', async () => {
+test('the helper runtime leaves captures to the relay, nothing chosen sends them nowhere, and missing setup or permission is explained', async () => {
   const { service } = await setup();
-  assert.deepEqual(await service.handleMessage(capture('submit', code1), CONTENT_SCRIPT), { handled: false });
+  assert.deepEqual(await service.handleMessage(capture('submit', code1), CONTENT_SCRIPT), { handled: false, relay: false }, 'no model chosen: not even the relay');
   await service.handleMessage({ type: 'lc-tutor:settings-save', params: { patch: { provider: 'claude' } } }, OPTIONS_PAGE);
   assert.deepEqual(await service.handleMessage({ type: 'lc-tutor:runtime' }, CONTENT_SCRIPT), { runtime: 'helper' });
-  assert.deepEqual(await service.handleMessage(capture('submit', code1), CONTENT_SCRIPT), { handled: false });
+  assert.deepEqual(await service.handleMessage(capture('submit', code1), CONTENT_SCRIPT), { handled: false, relay: true });
 
   const denied = await setup({ granted: false, stored: { [SETTINGS_KEY]: { provider: 'local', providers: { local: { model: 'm' } } } } });
   const port = fakePort();

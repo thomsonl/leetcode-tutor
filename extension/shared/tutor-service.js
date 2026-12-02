@@ -532,7 +532,9 @@ export function createTutorService({
       if (!message || typeof message !== 'object') return undefined;
       await ready;
       if (message.type === 'lc-tutor:capture') {
-        if (runtimeFor(settings) !== 'extension') return { handled: false };
+        // The relay gets it only when a provider that runs through the
+        // helper is chosen; with nothing chosen it goes nowhere.
+        if (runtimeFor(settings) !== 'extension') return { handled: false, relay: Boolean(settings.provider) };
         engine.handleCapture(message.capture);
         return { handled: true };
       }

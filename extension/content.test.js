@@ -408,14 +408,41 @@ test('a capture goes to the background worker when it runs the tutor, and to the
     delete globalThis.chrome;
   });
   const capture = { trigger: 'submit', code: 'x', problemSlug: 'two-sum' };
-  assert.equal(await handToBackground(capture), true);
+  assert.equal(await handToBackground(capture), 'handled');
   assert.deepEqual(sent, [{ type: 'lc-tutor:capture', capture }]);
+  answer = { handled: false, relay: true };
+  assert.equal(await handToBackground(capture), 'relay', 'a helper provider leaves it to the relay');
+  answer = { handled: false, relay: false };
+  assert.equal(await handToBackground(capture), 'drop', 'with no model chosen it goes nowhere');
   answer = { handled: false };
-  assert.equal(await handToBackground(capture), false, 'the helper runtime leaves it to the relay');
+  assert.equal(await handToBackground(capture), 'drop', 'only an explicit yes sends it to the relay');
   answer = new Error('Extension context invalidated.');
-  assert.equal(await handToBackground(capture), false, 'a reloaded extension falls back to the relay');
+  assert.equal(await handToBackground(capture), 'drop', 'a reloaded extension cannot say, so nothing is sent');
   delete globalThis.chrome;
-  assert.equal(await handToBackground(capture), false, 'no extension API at all');
+  assert.equal(await handToBackground(capture), 'relay', 'no extension API at all (a fixture page): the relay is the only way');
+});
+
+test('a Run or Submit with no model chosen makes no request at all', async (t) => {
+  const posted = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    posted.push(String(url));
+    return new Response('{}');
+  };
+  let answer = { handled: false, relay: false };
+  globalThis.chrome = { runtime: { id: 'ext', sendMessage: async () => answer } };
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    delete globalThis.chrome;
+  });
+  await withDescription(null, async () => {
+    await sendCapture('run', { events: new EventTarget(), readCode: async () => 'x = 1' });
+    assert.deepEqual(posted, [], 'nothing reaches localhost');
+    answer = { handled: false, relay: true };
+    await new Promise((r) => setTimeout(r, 350)); // past the duplicate guard
+    await sendCapture('run', { events: new EventTarget(), readCode: async () => 'x = 1' });
+    assert.deepEqual(posted, ['http://localhost:8135/capture'], 'a helper provider sends it to the relay');
+  });
 });
 
 // A stand-in for the real description element: just nodeType, tagName,

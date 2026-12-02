@@ -308,9 +308,10 @@ export function applyPatch(settings, secrets, patch) {
 
 // ---- what runs where -------------------------------------------------------
 
-// 'extension' or 'helper'. Nothing chosen yet means the helper, which is how
-// the extension behaved before it could run the tutor itself, so an existing
-// companion setup keeps working untouched.
+// 'extension' or 'helper'. Nothing chosen yet reads as the helper, but the
+// panel and content.js use the relay only when a provider is chosen (the
+// runtime message's `chosen`, the capture answer's `relay`), so a student who
+// set nothing up makes no request to localhost.
 // Whether the browser can start the helper right now (the background worker
 // sets it). A local model then runs through the helper: in the browser Ollama
 // refuses the extension until OLLAMA_ORIGINS trusts it, and the student is not
