@@ -1,4 +1,4 @@
-// MyLeet - the Settings tab's GitHub card (a classic script, like settings.js).
+// MyLeet - the Settings tab's GitHub card (a classic script, loaded alongside the settings.js module).
 //
 // Connect signs in with GitHub's device flow: the worker asks GitHub for a
 // short code, this card shows it, the student enters it on github.com, and
