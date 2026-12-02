@@ -543,3 +543,56 @@ test('autoSync fetches and reports only when the worker says a sync is due', asy
   assert.deepEqual(sent[1], { type: 'lc-tutor:sync-solved', slugs: ['two-sum'] });
   assert.equal(await autoSync({ send: due, fetchSolved: async () => ({ ok: false, reason: 'signed-out' }) }), false);
 });
+
+// ---- GitHub sync: an accepted submission read back for the student's repo ----
+
+test('fetchSubmission asks LeetCode for the submission and waits until the judge filled it in', async () => {
+  const { fetchSubmission } = require(path.join(__dirname, 'content.js'));
+  const full = { code: 'print(1)', statusCode: 10, runtimeDisplay: '3 ms', lang: { name: 'python3' }, question: { titleSlug: 'two-sum' } };
+  const answers = [{ ok: false }, { ok: true, json: async () => ({ data: { submissionDetails: { ...full, runtimeDisplay: '' } } }) }, { ok: true, json: async () => ({ data: { submissionDetails: full } }) }];
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push(JSON.parse(init.body));
+    assert.equal(url, '/graphql/');
+    assert.equal(init.credentials, 'include');
+    return answers.shift();
+  };
+  const waits = [];
+  const details = await fetchSubmission('123', { fetchImpl, wait: async (ms) => waits.push(ms) });
+  assert.deepEqual(details, full);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].variables.submissionId, 123);
+  assert.ok(/submissionDetails/.test(calls[0].query));
+  assert.deepEqual(waits, [1500, 1500]);
+  assert.equal(await fetchSubmission('1', { fetchImpl: async () => { throw new Error('offline'); }, wait: async () => {}, tries: 2 }), null);
+});
+
+test('an accepted submission is read and sent for GitHub only when the worker asks for it', async () => {
+  const { handleAccepted } = require(path.join(__dirname, 'content.js'));
+  const event = (id) => ({ detail: JSON.stringify({ submissionId: id, slug: 'two-sum' }) });
+  const events = { dispatchEvent() {} };
+  const saved = [];
+  const run = (id, github) => handleAccepted(event(id), {
+    events,
+    send: async () => ({ ok: true, recorded: true, card: { next: null }, github }),
+    slugOf: () => 'two-sum',
+    titleOf: () => 'Two Sum',
+    saveToGitHub: (submissionId, slug) => saved.push([submissionId, slug]),
+  });
+  await run('901', false);
+  await run('902', true);
+  assert.deepEqual(saved, [['902', 'two-sum']]);
+});
+
+test('uploadToGitHub tells the panel how it went', async () => {
+  const { uploadToGitHub } = require(path.join(__dirname, 'content.js'));
+  const seen = [];
+  const events = { dispatchEvent: (e) => seen.push([e.type, JSON.parse(e.detail)]) };
+  const sent = [];
+  await uploadToGitHub('5', 'two-sum', { events, read: async () => ({ code: 'x' }), send: async (m) => (sent.push(m), { ok: true, unchanged: false, url: 'https://github.com/a/b/commit/1' }) });
+  assert.deepEqual(sent, [{ type: 'lc-tutor:github-upload', slug: 'two-sum', submission: { code: 'x' } }]);
+  assert.deepEqual(seen[0], ['leetcode-capture:github-saved', { slug: 'two-sum', ok: true, unchanged: false, url: 'https://github.com/a/b/commit/1', error: '' }]);
+  await uploadToGitHub('6', 'two-sum', { events, read: async () => null, send: async () => assert.fail('nothing to send') });
+  assert.equal(seen[1][1].ok, false);
+  assert.match(seen[1][1].error, /Could not read the submission/);
+});

@@ -322,7 +322,7 @@
   // dropped, since the page's address (all the worker trusts) is no longer
   // the problem it was for.
   const acceptedIds = new Set();
-  async function handleAccepted(event, { events = document, send = sendToBackground, slugOf = getProblemSlug, titleOf = getProblemTitle } = {}) {
+  async function handleAccepted(event, { events = document, send = sendToBackground, slugOf = getProblemSlug, titleOf = getProblemTitle, saveToGitHub = uploadToGitHub } = {}) {
     let submissionId = null;
     let checkedSlug = null;
     try {
@@ -337,12 +337,60 @@
     const slug = slugOf();
     if (!slug || typeof checkedSlug !== "string" || checkedSlug !== slug) return;
     const answer = await send({ type: "lc-tutor:accepted", submissionId, slug });
+    // GitHub sync is on in Settings: read this submission and hand it over.
+    if (answer && answer.ok === true && answer.recorded === true && answer.github === true) saveToGitHub(submissionId, slug, { events, send });
     if (!answer || answer.ok !== true || answer.recorded !== true || !answer.card) return;
     events.dispatchEvent(
       new CustomEvent("leetcode-capture:solved", {
         detail: JSON.stringify({ slug, pageTitle: titleOf(), card: answer.card }),
       })
     );
+  }
+
+  // One accepted submission, from LeetCode's own submission details (the
+  // page's session, same origin): the code, language, runtime and memory, and
+  // the problem's number, title, difficulty and topics. Only asked for when
+  // the student turned GitHub sync on. The judge's numbers can lag the
+  // verdict by a moment, so it asks again a few times. Resolves to the
+  // details or null. `fetchImpl` and `wait` are injectable for content.test.js.
+  const SUBMISSION_QUERY =
+    "query lcTutorSubmission($submissionId: Int!) { submissionDetails(submissionId: $submissionId) { " +
+    "runtimeDisplay runtimePercentile memoryDisplay memoryPercentile code timestamp statusCode " +
+    "lang { name verboseName } question { questionFrontendId title titleSlug difficulty topicTags { name } } } }";
+  async function fetchSubmission(submissionId, { fetchImpl = (...args) => fetch(...args), wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 4 } = {}) {
+    const csrf = (/(?:^|;\s*)csrftoken=([^;]+)/.exec(typeof document !== "undefined" ? document.cookie || "" : "") || [])[1];
+    for (let attempt = 0; attempt < tries; attempt += 1) {
+      if (attempt) await wait(1500);
+      try {
+        const response = await fetchImpl("/graphql/", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json", ...(csrf ? { "x-csrftoken": csrf } : {}) },
+          body: JSON.stringify({ query: SUBMISSION_QUERY, variables: { submissionId: Number(submissionId) } }),
+        });
+        if (!response.ok) continue;
+        const body = await response.json();
+        const details = body && body.data && body.data.submissionDetails;
+        if (details && typeof details.code === "string" && details.code && details.statusCode === 10 && details.runtimeDisplay) return details;
+      } catch {
+        // try again
+      }
+    }
+    return null;
+  }
+
+  // Reads the submission and asks the worker to commit it. The outcome goes
+  // to the panel as leetcode-capture:github-saved ({ ok, unchanged, url, error }).
+  async function uploadToGitHub(submissionId, slug, { events = document, send = sendToBackground, read = fetchSubmission } = {}) {
+    const submission = await read(submissionId);
+    const answer = submission ? await send({ type: "lc-tutor:github-upload", slug, submission }) : { ok: false, error: "Could not read the submission from LeetCode." };
+    const result = answer || { ok: false, error: "MyLeet could not be reached." };
+    events.dispatchEvent(
+      new CustomEvent("leetcode-capture:github-saved", {
+        detail: JSON.stringify({ slug, ok: result.ok === true, unchanged: result.unchanged === true, url: typeof result.url === "string" ? result.url : "", error: typeof result.error === "string" ? result.error : "" }),
+      })
+    );
+    return result;
   }
 
   // A runtime message to the background worker; resolves to its answer, or
@@ -598,6 +646,8 @@
       sendCapture,
       handToBackground,
       handleAccepted,
+      fetchSubmission,
+      uploadToGitHub,
       fetchSolvedSlugs,
       fetchLoginState,
       autoSync,

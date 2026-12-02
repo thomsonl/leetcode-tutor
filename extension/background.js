@@ -25,7 +25,8 @@ import { normalizeSettings, setHelperAvailable } from "./shared/extension-settin
 import { createHelperLauncher, HELPER_HOST_NAME } from "./shared/helper-launcher.js";
 import { MIN_HELPER_VERSION, helperTooOld } from "./shared/helper-version.js";
 import { createExtensionUpdater } from "./shared/extension-update.js";
-import { createSolvedService } from "./shared/solved.js";
+import { createSolvedService, isSlug, slugFromUrl } from "./shared/solved.js";
+import { createGitHubSync, GITHUB_ORIGINS } from "./shared/github-sync.js";
 import { createNativeSetup } from "./shared/native-setup.js";
 import { registerUninstallPage } from "./shared/uninstall-page.js";
 import { createUpdateNotice } from "./shared/update-notice.js";
@@ -325,6 +326,18 @@ const updateNotice = createUpdateNotice({
   version: () => api.runtime.getManifest().version,
   log: (text) => console.warn(`[leetcode-capture] ${text}`),
 });
+// Accepted solutions saved to the student's own GitHub repo, once connected
+// in Settings (shared/github-sync.js).
+const github = createGitHubSync({
+  storage: {
+    get: (keys) => api.storage.local.get(keys),
+    set: (items) => api.storage.local.set(items),
+    remove: (keys) => api.storage.local.remove(keys),
+  },
+  fetch: (...args) => fetch(...args),
+  hasAccess: () => api.permissions.contains({ origins: GITHUB_ORIGINS }),
+  log: (text) => console.warn(`[leetcode-capture] ${text}`),
+});
 const SOLVED_MESSAGES = new Set(["lc-tutor:accepted", "lc-tutor:solved-set", "lc-tutor:star-set", "lc-tutor:set-list", "lc-tutor:practice", "lc-tutor:sync-check", "lc-tutor:sync-solved"]);
 
 async function syncNow() {
@@ -434,8 +447,23 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
     loginState().then(sendResponse, () => sendResponse({ ok: false }));
     return true;
   }
+  if (message && message.type === "lc-tutor:accepted") {
+    // The answer also says whether the tab should read the accepted code for GitHub.
+    Promise.all([solved.handleMessage(message, sender), github.wantsUploads().catch(() => false)]).then(
+      ([answer, wants]) => sendResponse(answer && answer.ok ? { ...answer, github: wants } : answer),
+      () => sendResponse({ ok: false })
+    );
+    return true;
+  }
   if (message && SOLVED_MESSAGES.has(message.type)) {
     solved.handleMessage(message, sender).then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+  }
+  if (message && typeof message.type === "string" && message.type.startsWith("lc-tutor:github-")) {
+    const fromPage = Boolean(sender.url && sender.url.startsWith(`${new URL(api.runtime.getURL("")).origin}/`));
+    // Like lc-tutor:accepted: a problem page in a tab, named by its live address.
+    const pageSlug = sender.tab && slugFromUrl(sender.url) && isSlug(message.slug) ? message.slug : null;
+    github.handleMessage(message, { fromPage, pageSlug }).then(sendResponse, () => sendResponse({ ok: false }));
     return true;
   }
   // A Run or Submit makes its tab the active problem.
