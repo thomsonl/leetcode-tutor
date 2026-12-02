@@ -158,7 +158,8 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 .toggle { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .toggle:first-child { border-top: 0; padding-top: 0; }
 /* The box is centred on the label's first line (20px tall), not hung from its top. */
-.toggle input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--green); grid-row: span 2; }
+.toggle input { margin: 2px 0 0; accent-color: var(--green); grid-row: span 2; }
+.toggle input[type="checkbox"] { width: 16px; height: 16px; }
 .toggle label { font-weight: 500; line-height: 20px; }
 .toggle .hint { grid-column: 2; }
 .toggle.number { grid-template-columns: 1fr 96px; }
