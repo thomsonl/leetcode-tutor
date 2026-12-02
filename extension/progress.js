@@ -18,6 +18,7 @@
 
 import { DEFAULT_LIST_ID, LISTS, listById, nextOnRoadmap, problemUrl, progress } from './shared/roadmap.js';
 import { ACTIVE_LIST_KEY, BAR_STYLE_KEY, SOLVED_KEY, STARRED_KEY, SYNCED_AT_KEY, normalizeBarStyle, normalizeSolved, normalizeStarred } from './shared/solved.js';
+import { GITHUB_SYNC_KEY, GITHUB_SYNCED_KEY, normalizeSyncSettings, normalizeSynced } from './shared/github-sync.js';
 import { showChangelog } from './changelog.js';
 import { showCompanies } from './companies.js';
 
@@ -134,6 +135,12 @@ const ICONS = {
   check: () => icon([{ d: 'M4 8.5l2.6 2.6L12 5.6', 'stroke-width': 2 }], 12),
   close: () => icon([{ d: 'M4 4l8 8M12 4l-8 8' }]),
   external: () => icon([{ d: 'M9.5 3H13v3.5M13 3L7.5 8.5M11.5 9.5V13H3V4.5h3.5' }], 12),
+  // GitHub's own mark (filled, not stroked like the rest).
+  github: () => {
+    const node = svg('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' });
+    node.appendChild(svg('path', { d: 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z' }));
+    return node;
+  },
   star: () => icon([{ d: 'M8 2.2l1.75 3.6 3.95.55-2.85 2.78.68 3.92L8 11.2l-3.53 1.85.68-3.92L2.3 6.35l3.95-.55z' }]),
 };
 
@@ -814,6 +821,33 @@ function problemLink(p) {
   );
 }
 
+// Problems committed to the student's GitHub repo (Settings' GitHub card):
+// the repo and, per slug, the folder holding it. Only folders recorded for
+// the repo in use count, so a switch of repo hides the old links.
+let gitHub = { repo: '', folders: {} };
+
+function useGitHub(rawSync, rawSynced) {
+  const sync = normalizeSyncSettings(rawSync);
+  const synced = normalizeSynced(rawSynced);
+  const folders = {};
+  if (sync.repo && synced.repoId !== null && synced.repoId === sync.repoId) {
+    for (const [slug, p] of Object.entries(synced.problems)) folders[slug] = p.folder;
+  }
+  gitHub = { repo: sync.repo, folders };
+}
+
+// The GitHub mark after a committed problem's title, to its folder.
+function gitHubLink(p) {
+  const folder = gitHub.folders[p.slug];
+  if (!folder) return null;
+  const path = folder.split('/').map(encodeURIComponent).join('/');
+  return h(
+    'a',
+    { class: 'gh-link', href: `https://github.com/${gitHub.repo}/tree/HEAD/${path}`, target: '_blank', rel: 'noopener noreferrer', title: 'View on GitHub', 'aria-label': `${p.title} on GitHub` },
+    ICONS.github()
+  );
+}
+
 function renderDrawer() {
   const drawer = $('drawer');
   const topic = topicById(openTopic);
@@ -883,6 +917,7 @@ function renderDrawer() {
         'td',
         { class: 'col-title' },
         problemLink(p),
+        gitHubLink(p),
         isNext ? h('span', { class: 'next-pill', text: 'Next' }) : null
       ),
       h('td', { class: 'col-diff' }, difficulty(p.difficulty))
@@ -1086,7 +1121,8 @@ async function toggleStar(slug) {
 
 async function load() {
   try {
-    const stored = await api.storage.local.get([SOLVED_KEY, STARRED_KEY, ACTIVE_LIST_KEY, SYNCED_AT_KEY, BAR_STYLE_KEY]);
+    const stored = await api.storage.local.get([SOLVED_KEY, STARRED_KEY, ACTIVE_LIST_KEY, SYNCED_AT_KEY, BAR_STYLE_KEY, GITHUB_SYNC_KEY, GITHUB_SYNCED_KEY]);
+    useGitHub(stored[GITHUB_SYNC_KEY], stored[GITHUB_SYNCED_KEY]);
     barStyle = normalizeBarStyle(stored[BAR_STYLE_KEY]);
     solved = normalizeSolved(stored[SOLVED_KEY]);
     starred = normalizeStarred(stored[STARRED_KEY]);
@@ -1112,6 +1148,13 @@ api.storage.onChanged.addListener((changes, area) => {
   }
   // The list chosen here, in another tab, or from a Tutor card.
   const listChanged = ACTIVE_LIST_KEY in changes && useList(changes[ACTIVE_LIST_KEY].newValue);
+  const gitHubChanged = GITHUB_SYNC_KEY in changes || GITHUB_SYNCED_KEY in changes;
+  if (gitHubChanged) {
+    api.storage.local.get([GITHUB_SYNC_KEY, GITHUB_SYNCED_KEY]).then((stored) => {
+      useGitHub(stored[GITHUB_SYNC_KEY], stored[GITHUB_SYNCED_KEY]);
+      render();
+    }, () => {});
+  }
   if (SOLVED_KEY in changes || STARRED_KEY in changes || listChanged || styleChanged) render();
 });
 

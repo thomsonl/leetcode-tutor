@@ -292,6 +292,9 @@ html.drawer-open { overflow: hidden; scrollbar-gutter: auto; }
 .col-title a:hover { color: var(--focus); text-decoration: underline; }
 .col-title .nowrap { white-space: nowrap; }
 .col-title a svg { margin-left: 4px; color: var(--muted); vertical-align: -1px; }
+.col-title a.gh-link { display: inline-block; margin-left: 6px; color: var(--muted); line-height: 0; vertical-align: -1px; }
+.col-title a.gh-link:hover { color: var(--text); }
+.col-title a.gh-link svg { margin: 0; vertical-align: 0; }
 .next-pill {
   display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 9px; background: var(--next); color: var(--next-text);
   font-size: 11px; line-height: 18px; font-weight: 700; vertical-align: 1px;

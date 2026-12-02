@@ -308,6 +308,26 @@ try {
     await page.waitFor(`document.querySelector('#drawer tr[data-slug="valid-sudoku"] .mark').getAttribute('aria-pressed') === 'true'`, { what: 'the live update' });
   });
 
+  await scenario('a problem committed to GitHub gets the GitHub mark after its title, linking to its folder; another repo hides it', async () => {
+    const gh = (repoId) => ({ githubSync: { repo: 'student/leetcode', repoId: 42 }, githubSynced: { repoId, problems: { 'two-sum': { folder: '0001-two-sum' } } } });
+    await browser.serviceWorkerEval(`chrome.storage.local.set(${JSON.stringify(gh(42))})`);
+    await page.waitFor(`document.querySelector('#drawer tr[data-slug="two-sum"] .gh-link')`, { what: 'the GitHub mark' });
+    const m = await page.eval(`(() => {
+      const link = document.querySelector('#drawer tr[data-slug="two-sum"] .gh-link');
+      const title = link.previousElementSibling;
+      const a = title.querySelector('svg').getBoundingClientRect();
+      const b = link.getBoundingClientRect();
+      return { href: link.href, target: link.target, rel: link.rel, label: link.getAttribute('aria-label'), afterTitle: title.href.includes('leetcode.com'), gap: Math.round(b.left - a.right), dy: Math.round((b.top + b.height / 2) - (a.top + a.height / 2)), others: document.querySelectorAll('#drawer .gh-link').length };
+    })()`);
+    check(m.href === 'https://github.com/student/leetcode/tree/HEAD/0001-two-sum' && m.target === '_blank' && m.rel.includes('noopener'), JSON.stringify(m));
+    check(m.label === 'Two Sum on GitHub' && m.afterTitle && m.others === 1, JSON.stringify(m));
+    check(m.gap >= 4 && m.gap <= 8 && Math.abs(m.dy) <= 1, `placement next to the arrow: ${JSON.stringify(m)}`);
+    await page.screenshot(path.join(shots, 'drawer-github-dark.png'), { width: 1280, height: 900, scheme: 'dark' });
+    await browser.serviceWorkerEval(`chrome.storage.local.set(${JSON.stringify(gh(7))})`);
+    await page.waitFor(`!document.querySelector('#drawer .gh-link')`, { what: 'the mark gone for another repo' });
+    await browser.serviceWorkerEval(`chrome.storage.local.remove(['githubSync', 'githubSynced'])`);
+  });
+
   await scenario('keyboard: Escape closes and gives focus back to the node; Tab stays inside the open panel', async () => {
     await key(page, 'Escape');
     let m = await page.eval(`({ hidden: document.getElementById('drawer').hidden, focus: document.activeElement.dataset.topic, locked: getComputedStyle(document.documentElement).overflow })`);
