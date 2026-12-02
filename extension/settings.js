@@ -829,7 +829,8 @@
     if (saved && ext.settings.runtime === "extension") {
       setConnection(true, `Tutor running in the browser: ${activeLabel(ext.active)}`);
     } else if (helper && !saved && !helperChosen()) {
-      setConnection(false, `Not saved yet: ${activeLabel(helper.active)}`);
+      // The helper is up but nothing was ever chosen (what it would run is only its built-in default).
+      setConnection("warn", "Helper working, no model saved");
     } else if (helper && (saved || helperChosen()) && helper.attention === "signin") {
       // Its subscription's CLI is not signed in, so every request fails.
       setConnection("warn", `Sign-in needed: ${activeLabel(helper.active)}`);
@@ -1643,6 +1644,8 @@
     const setProvider = (id, { fillKey = false } = {}) => {
       addProvider = id;
       typeModelByHand.add = false;
+      // Choosing a local model always reads what its server has (there is no Refresh button).
+      if (id === "local") findModels("local");
       // Picking an API provider fills in the start of its keys (unless the key typed already is its own); "-" clears a start.
       if (typeOfProvider(id) === "api") {
         const bareStart = Object.values(API_KEY_START).includes(addKey.trim());
@@ -1727,16 +1730,14 @@
         "div",
         { class: "field" },
         h("label", { for: "add-model", text: "Model" }),
-        addProvider === "local" && !typeModelByHand.add
-          ? h("div", { class: "row" }, model, h("button", { type: "button", class: "btn", id: "local-find", text: "Refresh", onclick: () => findModels("local") }))
-          : model
+        model
       ),
       h("div", { class: "field" }, h("label", { for: "add-label" }, "Nickname", h("span", { class: "opt", text: " (optional)" })), label),
       keyRow,
       h(
         "div",
         { class: "add-actions" },
-        h("button", { type: "button", class: "btn", id: "add-profile-button", text: "Add model", onclick: addProfile }),
+        h("button", { type: "button", class: "btn primary", id: "add-profile-button", text: "Add model", onclick: addProfile }),
         draftProfiles.length
           ? h("button", {
               type: "button",
@@ -1923,6 +1924,8 @@
 
   // ---- actions ----------------------------------------------------------------------------
 
+  let modelsSeq = 0;
+  let modelsAsking = null; // the request for the local server's models that is in flight, if any
   async function findModels(id, { quiet = false } = {}) {
     if (id !== "local") return;
     const inBrowser = runtimeOf(id) === "extension";
@@ -1951,23 +1954,31 @@
       say(deniedMessage(pattern));
       return;
     }
-    const res = inBrowser ? await worker("lc-tutor:settings-models", params) : await rpcStarting("models", params, undefined, say);
+    // The same question already on its way (choosing Local and an edited address can both ask): one answer is enough.
+    const asking = JSON.stringify(params);
+    if (modelsAsking === asking) return;
+    modelsAsking = asking;
+    const mine = ++modelsSeq;
+    let res;
+    try {
+      res = inBrowser ? await worker("lc-tutor:settings-models", params) : await rpcStarting("models", params, undefined, say);
+    } finally {
+      if (modelsAsking === asking) modelsAsking = null;
+    }
     busy(false);
+    // An older question answering after a newer one must not replace the newer list.
+    if (mine !== modelsSeq) return;
     if (!res.ok) {
       say(res.error.message);
       return;
     }
     const names = res.result.models;
     foundModels[id] = names;
-    say(names.length ? `Found ${names.filter((n) => !NOT_CHAT.test(n)).length} models you can chat with.` : res.result.message || "No models found.");
-    // Keep what is typed in the other fields across the redraw.
-    const keep = {};
-    for (const el of document.querySelectorAll("#providers input[id], #providers select[id], #local-server input[id]")) keep[el.id] = el.value;
-    render();
-    for (const [elId, v] of Object.entries(keep)) {
-      const el = $(elId);
-      if (el && el.tagName === "INPUT" && el.type !== "radio" && el.type !== "checkbox") el.value = v;
-    }
+    // A list is its own answer: only a problem needs saying.
+    say(names.length ? "" : res.result.message || "No models found.");
+    // Only the add row lists the server's models, so only it is redrawn: a whole-page redraw arriving late could
+    // swallow a click made meanwhile, and would disturb what is being typed.
+    if (addOpen || draftProfiles.length === 0) renderAddRow();
   }
 
   async function runTest() {
@@ -2457,6 +2468,10 @@
       if (eff && eff !== NO_PROVIDER) formModel[eff] = e.target.value.trim() || null;
     });
   }
+  // With no Refresh button, a changed server address or key reads the server's models again.
+  $("local-server").addEventListener("change", (e) => {
+    if (e.target && (e.target.id === "local-baseUrl" || e.target.id === "local-apiKey")) findModels("local");
+  });
   // What the default model's card shows is what Save makes the default.
   $("providers").addEventListener("change", (e) => {
     const m = /^([a-z]+)-model$/.exec(e.target.id || "");

@@ -162,7 +162,7 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 .toggle input[type="checkbox"] { width: 16px; height: 16px; }
 .toggle label { font-weight: 500; line-height: 20px; }
 .toggle .hint { grid-column: 2; }
-.toggle.number { grid-template-columns: 1fr 96px; }
+.toggle.number { grid-template-columns: 1fr 96px; align-items: center; }
 .toggle.number .hint { grid-column: 1; }
 .toggle.number input { grid-row: span 2; margin: 0; }
 
@@ -280,7 +280,7 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 .add-profile[data-open="true"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .add-profile .field { min-width: 0; }
 .add-profile .btn { white-space: nowrap; }
-.add-actions { display: flex; gap: 8px; }
+.add-actions { display: flex; gap: 8px; margin-top: 8px; }
 .add-profile .add-note { grid-column: 1 / -1; }
 .add-profile .field.wide { grid-column: 1 / -1; }
 #profiles-note { margin-top: 8px; }
@@ -312,13 +312,14 @@ html { scrollbar-gutter: stable; }
    Both use one monospace font so each covered character sits exactly over the one typed. */
 .masked-key { position: relative; }
 .masked-key .key-input { color: transparent; caret-color: var(--text); font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; }
-.masked-key .key-input::placeholder { font-family: inherit; color: var(--muted); }
+.masked-key .key-input::placeholder { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: var(--muted); }
 .masked-key .key-input::selection { background: color-mix(in srgb, var(--text) 25%, transparent); }
 .masked-key .key-shown { position: absolute; inset: 1px 11px; display: flex; align-items: center; overflow: hidden; white-space: pre; pointer-events: none; color: var(--text); font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; }
 
 /* The local server's address, context window, key and history length: shared by every local model, so one
    group in Advanced that is always there and folds away. */
-.local-server { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.local-server { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+#behavior { margin-top: 12px; }
 .local-server > summary { cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 600; list-style-position: inside; }
 .local-server[open] > summary { margin-bottom: 12px; }
 .local-server .toggle.number { padding-bottom: 0; }

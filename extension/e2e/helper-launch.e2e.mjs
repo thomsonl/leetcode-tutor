@@ -587,7 +587,7 @@ try {
     check(!stored.nativeReload, `reload guard left: ${JSON.stringify(stored.nativeReload)}`);
     const saved = await options3.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:settings-get' })`);
     check(saved.ok && saved.result.settings.provider === 'claude', `the choice was not saved: ${JSON.stringify(saved.result && saved.result.settings.provider)}`);
-    // Saved, so the header calls it running, not "Not saved yet".
+    // Saved, so the header calls it running, not "no model saved".
     const header = await options3.eval(`({ text: document.getElementById('connection-text').textContent, green: document.getElementById('connection').hasAttribute('data-ok') })`);
     check(/^Tutor running: Claude subscription/.test(header.text) && header.green, `header: ${JSON.stringify(header)}`);
     await helperPidsOf(options3);

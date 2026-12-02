@@ -157,6 +157,11 @@ const startLocal = async (page) => {
   await openAdd(page);
   await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'local'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
 };
+// With no Refresh button, the add row's model list is read when Local is chosen or its server address changes.
+const listLocalModels = async (page) => {
+  await page.eval(`document.getElementById('local-baseUrl').dispatchEvent(new Event('change', { bubbles: true }))`);
+  await page.waitFor(`document.getElementById('add-model') && document.getElementById('add-model').tagName === 'SELECT' && document.getElementById('add-model').options.length > 2`, { what: 'the local models', timeout: 20000 });
+};
 const useProvider = async (page, provider, model = '', apiKey = '') => {
   await openAdd(page);
   await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')(${JSON.stringify(provider)}); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -195,7 +200,7 @@ const until = async (check, what, ms = 10000) => {
   throw new Error(`timed out waiting for ${what}`);
 };
 // The selected provider: its row's meta starts with its name, and with no
-// row yet the header names it ("Not saved yet: Claude subscription").
+// row yet the header says the helper is working with no model saved.
 const selectedProvider = (page) => page.eval(`(() => { const meta = document.querySelector('#profiles .profile[data-default] .profile-meta'); return meta ? meta.textContent.split(' · ')[0] : document.getElementById('connection-text').textContent.replace(/^[^:]*: /, '').split(',')[0]; })()`);
 
 await scenario('browser runtime, first run: choosing a subscription provider to add hides Test connection, while the Local server group in Advanced is always there', null, async (page) => {
@@ -214,13 +219,14 @@ await scenario('browser runtime, first run: choosing a subscription provider to 
 });
 
 await scenario('first run shows the historic default (Claude subscription) and the running provider', companion(), async (page) => {
-  assert.equal(await selectedProvider(page), 'Claude subscription');
+  assert.equal(await page.eval(`document.getElementById('add-type').value + ':' + document.getElementById('add-provider').value`), 'subscription:claude', 'the add row starts on the historic default');
   // The page carries the store name (the manifest's), in its heading and tab title.
   assert.equal(await text(page, 'h1'), "MyLeet");
   assert.equal(await page.eval('document.title'), "MyLeet settings");
   // Nothing is saved anywhere: the companion runs its built-in default, which
   // the form starts on, but the header must not call it a saved choice.
-  assert.match(await text(page, '#connection-text'), /^Not saved yet: Claude subscription/);
+  assert.equal(await text(page, '#connection-text'), 'Helper working, no model saved');
+  assert.equal(await page.eval(`document.getElementById('connection').getAttribute('data-state')`), 'warn', 'the header light is amber');
   assert.equal(await page.eval(`document.getElementById('connection').hasAttribute('data-ok')`), false);
   assert.equal(await page.eval(`document.querySelectorAll('#providers .provider').length`), 1, 'only the selected model\'s settings are drawn');
   assert.equal(await page.eval(`document.getElementById('save')`), null, 'there is no Save button');
@@ -239,8 +245,7 @@ await scenario('a saved local model fills the form, and "Find models" suggests w
   assert.equal(await value(page, '#local-contextTokens'), '8192');
   assert.equal(await page.eval(`document.getElementById('vaultAutoSummary')`), null, 'the Obsidian option is left out for now');
   await startLocal(page);
-  await page.click('#local-find');
-  await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions' });
+  await listLocalModels(page);
   assert.equal(await page.eval(`document.getElementById('add-model').tagName`), 'SELECT', 'the add row offers a dropdown of the server\'s models');
   assert.equal(await page.eval(`[...document.getElementById('add-model').options].some((o) => o.value === '__other__')`), true);
   const sent = lastCall(page, 'models').body.params;
@@ -528,8 +533,7 @@ function stubServer({ status = 200 } = {}) {
     assert.equal(await page.eval(`document.getElementById('offline').hidden`), true, 'no helper warning');
     assert.match(await text(page, '#local-server'), /OLLAMA_ORIGINS=chrome-extension:\/\//);
     await page.type('#local-baseUrl', model.url);
-  await page.click('#local-find');
-    await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions from the stub' });
+  await listLocalModels(page);
     await pickLocalModel(page, 'qwen3:8b');
     await page.click('#test');
     await page.waitFor(`document.getElementById('test-result').textContent.includes('Connected')`, { what: 'the connection test', timeout: 20000 });
@@ -552,8 +556,7 @@ function stubServer({ status = 200 } = {}) {
   await scenario('removing the last model clears the setup, and it stays cleared after a reload', null, async (page) => {
     await startLocal(page);
     await page.type('#local-baseUrl', model.url);
-    await page.click('#local-find');
-    await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions from the stub' });
+    await listLocalModels(page);
     await pickLocalModel(page, 'qwen3:8b');
     await page.waitFor(SAVED, { what: 'the save', timeout: 20000 });
     const rows = await profileRows(page);
@@ -668,9 +671,7 @@ const focusedId = (page) => page.eval(`document.activeElement ? document.activeE
   await scenario('models card: add several local models, rename, reorder, remove, choose the default and save', null, async (page) => {
   await startLocal(page);
     await page.type('#local-baseUrl', model.url);
-    await startLocal(page);
-  await page.click('#local-find');
-    await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions' });
+    await listLocalModels(page);
     await pickLocalModel(page, 'qwen3:8b');
     await page.waitFor(SAVED, { what: 'the first save', timeout: 20000 });
     let rows = await profileRows(page);
