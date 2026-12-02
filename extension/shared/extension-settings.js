@@ -352,15 +352,28 @@ export function serverUrlFor(settings) {
 }
 
 // The host permission (an optional_host_permissions match pattern) the
-// extension needs before it may reach that server.
+// extension needs before it may reach that server, or null for no server or
+// an address it could never reach (which validation then refuses).
 export function originPatternFor(url) {
   if (!url) return null;
   try {
     const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
     return `${u.protocol}//${u.hostname}/*`;
   } catch {
     return null;
   }
+}
+
+// The host permission the options page asks for, from the click itself,
+// before it saves, tests or lists the models of provider `id`: the server at
+// `baseUrl` (what is typed or saved), else the provider's own. The same
+// rule the worker checks (serverUrlFor, originPatternFor), so the two can
+// never disagree about which host a provider needs.
+export function originPatternForProvider(id, baseUrl = null) {
+  if (!EXTENSION_PROVIDERS.includes(id)) return null;
+  const fields = { ...DEFAULT_FIELDS[id], ...(baseUrl ? { baseUrl } : {}) };
+  return originPatternFor(serverUrlFor({ provider: id, providers: { [id]: fields } }));
 }
 
 // The non-secret summary for the panel header ({ provider, label, model }).

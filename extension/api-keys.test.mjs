@@ -38,32 +38,21 @@ test('Gemini and Grok run through the OpenAI-style backend at their own address,
   }
 });
 
-test('the options page script detects keys exactly as the shared module does', async () => {
-  const { readFileSync } = await import('node:fs');
-  const body = (file, re) => {
-    const m = re.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
-    assert.ok(m, `detectApiProvider not found in ${file}`);
-    return m[1].replace(/^\s*\/\/.*$/gm, '').replace(/['"]/g, "'").replace(/\s+/g, ' ').trim();
-  };
-  const shared = body('./shared/api-keys.js', /function detectApiProvider\(key\) \{([\s\S]*?)\n\}/);
-  const page = body('./settings.js', /function detectApiProvider\(key\) \{([\s\S]*?)\n  \}/);
-  assert.equal(page, shared);
-});
-
-test('the options page asks for the host of every provider that runs in the browser with an API key', async () => {
-  const { readFileSync } = await import('node:fs');
+test('every provider that runs in the browser gets the host it needs asked for, the same one the worker checks', async () => {
   const { PROVIDERS } = await import('./shared/providers.js');
-  const { originPatternFor, publicView, normalizeSecrets } = await import('./shared/extension-settings.js');
-  const source = readFileSync(new URL('./settings.js', import.meta.url), 'utf8');
-  const m = /\n  (function originPatternFor\(id\) \{[\s\S]*?\n  \})/.exec(source);
-  assert.ok(m, 'originPatternFor not found in settings.js');
-  const ext = { settings: publicView(emptySettings(), normalizeSecrets(null)) };
-  const pageOrigin = Function('ext', '$', 'ANTHROPIC_ORIGIN', `${m[1]}; return originPatternFor;`)(ext, () => null, 'https://api.anthropic.com/*');
-  const apiProviders = Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].runtimes.includes('extension') && PROVIDERS[id].fields.includes('apiKey') && id !== 'local');
-  assert.ok(apiProviders.includes('gemini') && apiProviders.includes('grok'));
-  for (const id of apiProviders) {
-    const expected = originPatternFor(serverUrlFor({ ...emptySettings(), provider: id }));
-    assert.ok(expected, `${id} reaches a server`);
-    assert.equal(pageOrigin(id), expected, `the page asks for ${id}'s host`);
+  const { originPatternFor, originPatternForProvider } = await import('./shared/extension-settings.js');
+  const inBrowser = Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].runtimes.includes('extension'));
+  assert.ok(['local', 'anthropic', 'openai', 'gemini', 'grok'].every((id) => inBrowser.includes(id)));
+  for (const id of inBrowser) {
+    const pattern = originPatternForProvider(id);
+    assert.ok(pattern, `${id} has a host to ask for`);
+    assert.equal(pattern, originPatternFor(serverUrlFor({ ...emptySettings(), provider: id })), `the page and the worker agree on ${id}`);
   }
+  assert.equal(originPatternForProvider('gemini'), 'https://generativelanguage.googleapis.com/*');
+  assert.equal(originPatternForProvider('grok'), 'https://api.x.ai/*');
+  assert.equal(originPatternForProvider('anthropic'), 'https://api.anthropic.com/*');
+  assert.equal(originPatternForProvider('local', 'http://192.0.2.10:11434/v1'), 'http://192.0.2.10/*', 'a typed address wins');
+  assert.equal(originPatternForProvider('local', 'ftp://localhost:11434/v1'), null, 'an address it could never reach asks for nothing');
+  assert.equal(originPatternForProvider('claude'), null, 'a subscription reaches no server from the browser');
+  assert.equal(originPatternForProvider('chatgpt'), null);
 });

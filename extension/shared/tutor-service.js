@@ -405,7 +405,7 @@ export function createTutorService({
 
   async function view(extra = {}) {
     const permission = await permissionFor(settings);
-    return { settings: publicView(settings, secrets), active: statusSummary(settings), permission, catalog: PROVIDERS, ...extra };
+    return { settings: publicView(settings, secrets), active: statusSummary(settings), permission, ...extra };
   }
 
   async function save({ patch }) {
