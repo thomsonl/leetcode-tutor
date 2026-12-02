@@ -152,6 +152,11 @@ const savedCalls = (page, method) => page.mockedRequests.filter((r) => r.body &&
 const openAdd = async (page) => {
   if (await page.eval(`!document.getElementById('add-provider')`)) await page.click('#add-toggle');
 };
+// The add row starts on a subscription; a local model's fields show once its type is chosen.
+const startLocal = async (page) => {
+  await openAdd(page);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'local'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+};
 const useProvider = async (page, provider, model = '', apiKey = '') => {
   await openAdd(page);
   await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')(${JSON.stringify(provider)}); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -233,7 +238,7 @@ await scenario('a saved local model fills the form, and "Find models" suggests w
   assert.equal(await value(page, '#local-baseUrl'), 'http://localhost:11434/v1');
   assert.equal(await value(page, '#local-contextTokens'), '8192');
   assert.equal(await page.eval(`document.getElementById('vaultAutoSummary').checked`), true);
-  await openAdd(page);
+  await startLocal(page);
   await page.click('#local-find');
   await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions' });
   assert.equal(await page.eval(`document.getElementById('add-model').tagName`), 'SELECT', 'the add row offers a dropdown of the server\'s models');
@@ -447,6 +452,7 @@ for (const [status, pattern, kind] of [
   [404, /older version without settings support/, 'old relay'],
 ]) {
   await scenario(`offline: ${kind}`, companion({ httpStatus: status }), async (page) => {
+  await startLocal(page);
     // With no helper, a fresh page starts on a local model in the browser,
     // which needs no helper: nothing is disabled and no warning shows.
     assert.equal(await page.eval(`Boolean(document.getElementById('local-baseUrl'))`), true, 'the Local model fields are shown');
@@ -516,13 +522,14 @@ function stubServer({ status = 200 } = {}) {
 {
   const model = await stubServer();
   await scenario('browser runtime: with no helper, a local model is set up, tested and saved without the relay', null, async (page) => {
+  await startLocal(page);
     assert.equal(await page.eval(`Boolean(document.getElementById('local-baseUrl'))`), true, 'the Local model fields are shown');
     assert.equal(await page.eval(`document.getElementById('helper-card').hidden`), false, 'the Helper card is always there');
     assert.equal(await text(page, '#connection-text'), 'Helper not set up');
     assert.equal(await page.eval(`document.getElementById('offline').hidden`), true, 'no helper warning');
     assert.match(await text(page, '#providers'), /OLLAMA_ORIGINS=chrome-extension:\/\//);
     await page.type('#local-baseUrl', model.url);
-    await openAdd(page);
+    await startLocal(page);
   await page.click('#local-find');
     await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions from the stub' });
     await pickLocalModel(page, 'qwen3:8b');
@@ -587,6 +594,7 @@ await scenario('browser runtime: a Claude key is saved in extension storage only
 });
 
 await scenario('browser runtime: a denied permission prompt says what happened and saves nothing', null, async (page) => {
+  await startLocal(page);
   await page.eval(`chrome.permissions.request = () => Promise.resolve(false)`);
   await page.type('#local-baseUrl', 'http://192.0.2.10:11434/v1');
   await pickLocalModel(page, 'llama3.2');
@@ -604,6 +612,7 @@ await scenario('browser runtime: a denied permission prompt says what happened a
 {
   const model = await stubServer({ status: 403 });
   await scenario('browser runtime: an Ollama that refuses the extension (403) gets the OLLAMA_ORIGINS fix in the test result', null, async (page) => {
+  await startLocal(page);
     await page.type('#local-baseUrl', model.url);
     await pickLocalModel(page, 'llama3.2');
     await page.click('#test');
@@ -638,8 +647,9 @@ const focusedId = (page) => page.eval(`document.activeElement ? document.activeE
 {
   const model = await stubServer();
   await scenario('models card: add several local models, rename, reorder, remove, choose the default and save', null, async (page) => {
+  await startLocal(page);
     await page.type('#local-baseUrl', model.url);
-    await openAdd(page);
+    await startLocal(page);
   await page.click('#local-find');
     await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions' });
     await pickLocalModel(page, 'qwen3:8b');

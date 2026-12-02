@@ -153,11 +153,13 @@ try {
     check(after === before + 1, `options pages: ${before} then ${after}`);
   });
 
-  await scenario('the options page on a first run: "Helper not set up", Local model picked, the real extension id in the Ollama hint', async () => {
+  await scenario('the options page on a first run: "Helper not set up", the add row starts on a subscription, and a local model carries the real extension id in the Ollama hint', async () => {
     const options = await openOptions(browser);
     allPages.push(options);
     await options.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: '"Helper not set up"' });
-    check(await options.eval(`!document.querySelector('#providers .provider-hint')`), 'Claude subscription (its sign-in hint) is not the first choice');
+    check(await options.eval(`document.getElementById('add-type').value === 'subscription' && document.getElementById('add-provider').value === 'claude'`), 'the add row starts on a Claude subscription');
+    check(await options.eval(`!document.querySelector('#providers .provider-hint')`), 'no sign-in hint text');
+    await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'local'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     const providers = await options.eval(`document.getElementById('providers').textContent`);
     check(providers.includes(`OLLAMA_ORIGINS=chrome-extension://${browser.extensionId}`), 'the hint does not carry this extension id');
     await options.screenshot(path.join(shots, 'options-first-run-dark.png'), { width: 1280, height: 900 });
@@ -284,6 +286,8 @@ async function useProvider(options, provider, model = '', apiKey = '') {
   await options.click('#add-profile-button');
 }
 async function pickLocal(options, baseUrl) {
+  if (await options.eval(`!document.getElementById('add-type')`)) await options.click('#add-toggle');
+  await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'local'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await options.type('#local-baseUrl', baseUrl);
   await useProvider(options, 'local', 'llama3.2');
 }

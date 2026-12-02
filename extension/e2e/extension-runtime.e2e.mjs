@@ -101,6 +101,7 @@ try {
     await options.failFetch('http://localhost:8135/*');
     await options.send('Page.navigate', { url: `chrome-extension://${browser.extensionId}/settings.html` });
     await options.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: 'the options page' });
+    await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'local'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await options.type('#local-baseUrl', modelUrl);
     // The model is a dropdown of what the server lists; this stub lists
     // nothing, so it is typed through "Other".

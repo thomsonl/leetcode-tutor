@@ -36,7 +36,7 @@
     ["api", "API", [NO_PROVIDER, "anthropic", "openai", "gemini", "grok"]],
     ["local", "Local", ["local"]],
   ];
-  const ADD_PROVIDER_NAMES = { "-": "-", claude: "Claude", chatgpt: "ChatGPT", anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", grok: "Grok", local: "Not needed" };
+  const ADD_PROVIDER_NAMES = { "-": "-", claude: "Claude", chatgpt: "ChatGPT", anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", grok: "Grok", local: "-" };
   const typeOfProvider = (id) => (ADD_TYPES.find(([, , ids]) => ids.includes(id)) || ADD_TYPES[2])[0];
 
   // Which provider an API key belongs to, judged only from how it begins, here in the page. Keep this exactly
@@ -1185,8 +1185,10 @@
   function cardProviderNow() {
     // An API key is typed in the add row, so on a first run no card shows until it is added.
     const addNeedsNothing = catalog[addProvider] && !catalog[addProvider].fields.some((f) => f !== "model");
-    if (draftProfiles.length === 0 && typeOfProvider(addProvider) === "api") return null;
-    return draftProfiles.length === 0 && addNeedsNothing ? addProvider : selected;
+    // Only on a true first run (nothing saved, in the browser or by the helper) does the card follow the add form.
+    const firstRun = draftProfiles.length === 0 && !(ext && ext.settings.provider) && !helperChosen();
+    if (firstRun && typeOfProvider(addProvider) === "api") return null;
+    return firstRun && addNeedsNothing ? addProvider : selected;
   }
 
   function drawAll() {
@@ -1265,7 +1267,7 @@
   let draftActive = null;
   const formModel = {}; // provider -> the model its card shows for the default
   let renaming = null; // the id being renamed
-  let addProvider = "local";
+  let addProvider = "claude";
   let addKey = ""; // the key typed in the add row when its provider is "API key"
 
   // The provider the add row will create.
