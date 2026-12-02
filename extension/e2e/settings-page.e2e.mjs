@@ -631,6 +631,29 @@ await scenario('browser runtime: a denied permission prompt says what happened a
   assert.match(await text(page, '#test-result'), /did not allow/);
 });
 
+await scenario('browser runtime: Gemini and Grok keys ask the browser for their own API host on Save and Test', null, async (page) => {
+  // Nothing in the copy's manifest grants these hosts, so the page must ask.
+  await page.eval(`(() => { window.__asked = []; chrome.permissions.request = (p) => { window.__asked.push(...p.origins); return Promise.resolve(false); }; })()`);
+  for (const [key, host] of [['AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY', 'https://generativelanguage.googleapis.com/*'], ['xai-AbCdEf1234567890AbCdEf', 'https://api.x.ai/*']]) {
+    await openAdd(page);
+    await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await page.eval(`(() => { const k = document.getElementById('add-apikey'); k.value = ''; })()`);
+    await page.type('#add-apikey', key);
+    await page.eval(`(() => { const m = document.getElementById('add-model'); m.value = m.options[0].value; m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await page.eval(`window.__asked.length = 0`);
+    await page.click('#add-profile-button');
+    await page.waitFor(`document.getElementById('save-result').textContent.startsWith('Not saved')`, { what: 'the refusal' });
+    assert.deepEqual(await page.eval(`window.__asked`), [host], `Save asks for ${host}`);
+    assert.match(await text(page, '#save-result'), /has not allowed the extension to reach https:\/\//);
+    await page.eval(`window.__asked.length = 0`);
+    await page.click('#test');
+    await page.waitFor(`document.getElementById('test-result').getAttribute('data-kind') === 'error'`, { what: 'the test result' });
+    assert.deepEqual(await page.eval(`window.__asked`), [host], `Test connection asks for ${host}`);
+  }
+  const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
+  assert.equal(stored.tutorSettings, undefined, 'nothing was saved');
+});
+
 {
   const model = await stubServer({ status: 403 });
   await scenario('browser runtime: an Ollama that refuses the extension (403) gets the OLLAMA_ORIGINS fix in the test result', null, async (page) => {

@@ -174,15 +174,18 @@
   // ---- host permissions ------------------------------------------------------------
 
   // The match pattern for the server a provider's form points at, or null
-  // when it reaches no server from the browser.
+  // when it reaches no server from the browser. Every provider with a server
+  // address of its own (a local model, OpenAI, Gemini, Grok) has a default
+  // one in the worker's defaults, so a provider added there is covered here.
   function originPatternFor(id) {
     if (id === "anthropic") return ANTHROPIC_ORIGIN;
-    if (id !== "local" && id !== "openai") return null;
+    const fallback = (ext.settings.defaults[id] || {}).baseUrl;
+    if (!fallback) return null;
     const input = $(`${id}-baseUrl`);
-    // What is typed, else what is saved (an OpenAI address has no field now,
+    // What is typed, else what is saved (an API's address has no field now,
     // but an older setup may hold one), else the provider's own address.
     const saved = (ext.settings.providers[id] || {}).baseUrl;
-    const raw = (input && input.value.trim()) || saved || (ext.settings.defaults[id] || {}).baseUrl;
+    const raw = (input && input.value.trim()) || saved || fallback;
     try {
       const url = new URL(raw);
       if (url.protocol !== "http:" && url.protocol !== "https:") return null;
