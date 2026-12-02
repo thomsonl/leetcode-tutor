@@ -181,6 +181,7 @@ export function createTutorEngine({ hub, log = () => {} }) {
       return false;
     }
     let reply;
+    let shown = '';
     try {
       reply = await guardedSend({
         backend,
@@ -188,11 +189,19 @@ export function createTutorEngine({ hub, log = () => {} }) {
         options: { problemContext, currentCode, compactText },
         turn: guard.begin({ text: studentText, trigger, code: currentCode && typeof currentCode.code === 'string' ? currentCode.code : null }),
         onText: (chunk) => {
+          shown += chunk;
           if (problemSlug) hub.publish({ type: 'chunk', turnId, text: chunk });
         },
         log,
       });
     } catch (err) {
+      if (err && err.stalled) {
+        // The model went quiet mid-request (stall-fetch.js): the reply ends
+        // here as interrupted, keeping what was shown, so nothing queued
+        // behind it waits forever.
+        end({ text: shown, interrupted: true, error: `${label} stopped sending anything for ${Math.round(err.stallMs / 1000)} seconds, so this reply was stopped. Try again, or check that the model is still running.` });
+        return false;
+      }
       end({ error: `Error talking to the backend (${label}): ${explain(err.message)}` });
       return false;
     } finally {

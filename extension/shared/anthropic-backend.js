@@ -75,6 +75,7 @@ export class AnthropicBackend extends LocalBackend {
     contextTokens = ANTHROPIC_CONTEXT_TOKENS,
     maxTokens = ANTHROPIC_MAX_TOKENS,
     systemMessage = systemMessageFor(),
+    stallMs = null,
   }) {
     if (!apiKey) throw new Error('the Claude API provider needs an API key');
     super({
@@ -90,6 +91,7 @@ export class AnthropicBackend extends LocalBackend {
       probe: async () => null,
       windowSetting: 'the Claude API provider',
       systemMessage,
+      stallMs,
     });
     this.maxTokens = maxTokens;
   }
@@ -99,7 +101,7 @@ export class AnthropicBackend extends LocalBackend {
     const stream = Boolean(onChunk);
     let response;
     try {
-      response = await fetch(`${this.baseUrl}/v1/messages`, {
+      response = await this.modelFetch(stream, `${this.baseUrl}/v1/messages`, {
         method: 'POST',
         signal,
         headers: {
@@ -111,6 +113,7 @@ export class AnthropicBackend extends LocalBackend {
         body: JSON.stringify({ model: this.model, max_tokens: this.maxTokens, system, messages: turns, stream }),
       });
     } catch (err) {
+      if (err.stalled) throw err;
       throw new Error(`could not reach ${this.baseUrl} (${err.message})`);
     }
     if (!response.ok) {
