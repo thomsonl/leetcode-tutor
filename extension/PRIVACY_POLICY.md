@@ -1,6 +1,6 @@
 # Privacy Policy for MyLeet
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 ## What this extension does
 
@@ -9,6 +9,8 @@ It is an independent project and is not affiliated with or endorsed by LeetCode.
 It adds a Tutor tab to `leetcode.com/problems/*` pages, sees your Run and Submit attempts, and lets you message an AI tutor about the problem you are solving.
 It also keeps track of the problems you solved, shows your progress through well-known problem lists, and suggests problems to practice a skill.
 You choose which AI model provider the tutor uses on the extension's Settings page.
+If you connect a GitHub account in Settings, it also saves your LeetCode submissions to a GitHub repository you own.
+This is off until you connect.
 
 ## What data is read
 
@@ -24,6 +26,11 @@ When a LeetCode problem page is open, or when you press "Sync from LeetCode" on 
 That list goes nowhere else.
 It reads nothing else from that request, and the verdict is never sent anywhere.
 
+If you connected GitHub, the extension also reads, with your own signed-in LeetCode session, the details of each submission it saves (the code, language, verdict, runtime, memory and date, and the problem's number, title, difficulty and topic tags).
+By default that is your accepted submissions only; you can choose all submissions in Settings.
+When you press "Sync all now" in Settings, an open LeetCode problem page reads your past submissions for each problem you solved, about one request a second, so they can be saved too.
+Nothing is read for GitHub until you connect it.
+
 The Tutor tab also reads the problem's slug from the page address, to show that problem's conversation and suggestions.
 
 It does not read your LeetCode account details, cookies, passwords or any other page.
@@ -36,7 +43,7 @@ Suggestions leave out the problems you solved by looking at the solved problems 
 
 ## Where that data goes
 
-That data goes to exactly one place: the provider you chose in Settings.
+What you send the tutor goes to exactly one place: the provider you chose in Settings.
 
 - **A local model** (Ollama, LM Studio, llama.cpp or another OpenAI-compatible server): the extension sends it to the server address you entered, usually on your own computer.
 - **The OpenAI API or the Claude API with your own API key**: the extension sends it directly from your browser to `api.openai.com` (or the OpenAI-compatible address you entered) or `api.anthropic.com`.
@@ -51,8 +58,21 @@ A local model server is reached at the address you entered, which is usually pla
 The browser asks your permission before the extension may reach your model server or a provider's API, one address at a time, and before it may start the helper.
 While no provider is chosen yet, the Tutor tab checks whether a tutor you started yourself from a terminal answers at `http://localhost:8135` on your computer; that check sends none of your code or messages.
 The extension sends nothing to the developer.
-There are no analytics, no telemetry, no tracking and no ads, and no third-party service is used beyond the provider you chose and the public company-list address described below.
+There are no analytics, no telemetry, no tracking and no ads, and no third-party service is used beyond the provider you chose, GitHub if you connect it, and the public company-list address described below.
 All of the extension's code ships in the package; it loads and runs no remote code.
+
+### GitHub sync (optional)
+
+If you connect GitHub in Settings, the extension saves your submissions to one repository on your own GitHub account, which you pick or create in Settings (new ones are private).
+For each problem it commits a folder with your code, a short README (the problem's number, title, difficulty, topic tags and a link to it on LeetCode, and each saved submission's language, verdict, runtime, memory and date), and it keeps an index README at the top of the repository.
+Those files go from your browser to GitHub's API (`api.github.com`) over HTTPS; nothing goes through the developer.
+Your tutor conversations, prompts, API keys and settings are never sent to GitHub.
+Whoever can see the repository can see what is in it: if you make it public, so is your code.
+
+Signing in uses GitHub's device flow for the "MyLeet for LeetCode" GitHub App: you enter a short code on github.com, and GitHub gives the extension a token that lets it reach only the repositories you allowed the app to reach.
+The extension asks GitHub for your account name and picture (to show them in Settings), the list of your repositories (to offer them in Settings), and that repository's files (to know which problems it already holds).
+The browser asks your permission before the extension may reach `github.com` and `api.github.com`.
+GitHub's own privacy policy and terms apply to what you store there.
 
 The optional helper is a separate npm package, not part of the extension.
 The first time it runs in each browser session, and otherwise at most once a day while it runs, it asks the public npm registry (`registry.npmjs.org`) for the newest version of that package; the request carries no data of yours.
@@ -72,11 +92,15 @@ If you save a key through the helper instead, it is stored only in `~/.config/le
 A key is never sent anywhere except to its own provider, as the credential for your requests.
 The extension never shows a saved key back on the Settings page or the Tutor tab.
 
+If you connect GitHub, its sign-in token (and the token GitHub gives to renew it) is stored only in your browser's local extension storage, is sent only to GitHub, and is never shown on any page.
+
 ## What is kept, and for how long
 
 - **Settings and keys**: kept in the browser's local extension storage (and, for the helper, in `~/.config/leetcode-capture/settings.json`) until you remove them.
 - **Solved problems and progress**: which problems you solved (the problem's slug, when, how many accepted submissions, and whether you marked it by hand or it came from LeetCode), the problems you starred and which problem list you chose to work on, kept in the browser's local extension storage until you unmark them or uninstall the extension.
-  They are never sent anywhere, including to the tutor.
+  They are never sent anywhere, including to the tutor; if you connected GitHub, the problems you saved there are of course visible in your repository.
+- **GitHub sync**: if you connected GitHub, the sign-in token, your account name and picture address, the repository you chose and its visibility, whether you save accepted or all submissions, the last commit, which problems are already in the repository, submissions waiting to be saved again after a failed attempt, and the progress of a "Sync all now" run, kept in the browser's local extension storage.
+  Disconnect removes the token, the waiting submissions and the run; uninstalling removes all of it.
 - **Company lists**: the last downloaded copy of each company list you opened (up to 20) and of the list of companies, kept in the browser's local extension storage and refreshed after a day, and which company you opened last.
 - **Layout preferences**: where you moved the Tutor tab in LeetCode's layout (kept in the browser's local extension storage) and how the Progress tab groups a list (kept in the Settings page's local storage).
 - **Tutor conversations**: kept in memory only, per problem, and forgotten when the tutor stops, the browser ends the extension's background worker, or the conversation is reset on a problem switch.
@@ -89,11 +113,14 @@ The developer stores nothing, because nothing reaches the developer.
 ## Data sale and use
 
 The developer does not collect, sell or transfer your data to anyone.
-Your data is not used for advertising, for creditworthiness or lending, or for any purpose other than tutoring you on the problem you are solving.
+Your data is not used for advertising, for creditworthiness or lending, or for any purpose other than tutoring you on the problem you are solving and, if you connect GitHub, saving your submissions to your own repository.
 
 ## Deleting your data
 
 - To remove a saved API key, use the key's Remove button on the Settings page (settings save as you change them).
+- To stop GitHub sync and remove its token, press Disconnect in Settings.
+  To revoke the app's access on GitHub as well, open GitHub's Settings, then Applications, and remove "MyLeet for LeetCode" from both Installed GitHub Apps and Authorized GitHub Apps.
+  What was already committed stays in your repository until you delete it on GitHub.
 - To remove all settings, keys, solved problems and preferences the extension stored, uninstall the extension; the browser deletes its extension storage.
 - When you remove the extension, the browser opens the project's Uninstall page on GitHub (https://github.com/thomsonl/leetcode-tutor#uninstall) in a new tab.
   The extension sends nothing with that visit; the address has no identifier or version in it.

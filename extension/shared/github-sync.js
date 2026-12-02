@@ -59,10 +59,13 @@
 
 import { SOLVED_KEY, normalizeSolved } from './solved.js';
 
-// Filled in once the MyLeet GitHub App is registered (with device flow on).
-export const GITHUB_CLIENT_ID = '';
+// The "MyLeet for LeetCode" GitHub App (github.com/apps/myleet-for-leetcode):
+// device flow on, no webhook, repository permissions Contents, Administration
+// and Repository creation (read and write). A client id is public; the app
+// has no client secret in the extension.
+export const GITHUB_CLIENT_ID = 'Iv23liWneIoQFzmGfRP0';
 // The app's slug on github.com, for the "give MyLeet access" page.
-export const GITHUB_APP_SLUG = 'myleet';
+export const GITHUB_APP_SLUG = 'myleet-for-leetcode';
 
 export const GITHUB_AUTH_KEY = 'githubAuth';
 export const GITHUB_PENDING_KEY = 'githubPending';

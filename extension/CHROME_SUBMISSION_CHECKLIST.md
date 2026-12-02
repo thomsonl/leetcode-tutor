@@ -36,6 +36,7 @@ This release is a tutor:
 - The `storage` permission, for the settings, API keys and solved problems.
 - Progress tracking and "Practice a skill" suggestions, built from lists and LeetCode's public problem metadata bundled in the package (`shared/catalog.js`, `shared/roadmap.js`, `shared/problem-index.js`); no new permission and no network use for them.
 - A new manifest description.
+- Optional GitHub sync (Settings): signs in with GitHub's device flow for the "MyLeet for LeetCode" GitHub App and commits the user's submissions to a repository they own. It uses the existing optional host permissions, asked for `https://github.com/*` and `https://api.github.com/*` only when the user presses Connect GitHub.
 
 ## Files to upload
 
@@ -92,6 +93,7 @@ Tutor
 Progress and practice
 - See how far you are through a well-known problem list, with the next problem to try.
 - Pick a skill and get three problems near your level.
+- Optional: connect GitHub to save your accepted solutions (or every submission) to a repo of your own, one folder per problem.
 
 Choose your model in Settings
 - A local model, such as Ollama. Your code stays on your computer.
@@ -102,6 +104,7 @@ The newest version of the model you pick is always used.
 Privacy
 - Your code, the problem text and your messages go only to the provider you choose.
 - Keys and progress stay in your browser. No analytics, no ads, no tracking, and nothing is sent to the developer.
+- GitHub sync is off until you connect it, and then sends your solutions only to the repo you pick.
 - The first time the Tutor tab starts, Chrome may ask whether leetcode.com may "access other apps and services on this device". Choose Allow: it only talks to the tutor at localhost:8135.
 
 Source code, setup help and the privacy policy: https://github.com/thomsonl/leetcode-capture
@@ -137,7 +140,7 @@ Open any problem on leetcode.com, for example /problems/two-sum/, and click the 
 **Single purpose description:**
 
 ```
-Tutor the user on the LeetCode problem they are solving: read the problem and their code when they Run, Submit or message the tutor and send it only to the AI model provider they chose, and track which problems they solved so it can show their progress and suggest what to practice next.
+Tutor the user on the LeetCode problem they are solving: read the problem and their code when they Run, Submit or message the tutor and send it only to the AI model provider they chose, and track which problems they solved so it can show their progress, suggest what to practice next and, if they connect GitHub, keep their solutions in a repository of their own.
 ```
 
 **Permission justifications:**
@@ -145,7 +148,7 @@ Tutor the user on the LeetCode problem they are solving: read the problem and th
 - `storage`:
 
   ```
-  Saves the user's tutor settings (chosen provider, model, server address), their own OpenAI or Claude API key if they enter one, the problems they solved or starred, the problem list they work on, and where they placed the Tutor tab, in the browser's local extension storage. Nothing is synced or sent anywhere from storage.
+  Saves the user's tutor settings (chosen provider, model, server address), their own OpenAI or Claude API key if they enter one, the problems they solved or starred, the problem list they work on, where they placed the Tutor tab and, if they connect GitHub, their GitHub sign-in token and chosen repository, in the browser's local extension storage. Nothing in storage is sent anywhere except a key or token to its own service.
   ```
 
 - `nativeMessaging` (optional, never granted at install):
@@ -163,7 +166,7 @@ Tutor the user on the LeetCode problem they are solving: read the problem and th
 - Optional host permissions `http://*/*` and `https://*/*`:
 
   ```
-  Never granted at install. When the user saves or tests a provider in Settings, the extension asks for exactly one origin: their local model server's address (for example localhost:11434 or a machine on their network), https://api.openai.com or a custom OpenAI-compatible address, or https://api.anthropic.com. The broad pattern exists only because the model server's address is whatever the user types.
+  Never granted at install. When the user saves or tests a provider in Settings, the extension asks for exactly one origin: their local model server's address (for example localhost:11434 or a machine on their network), https://api.openai.com or a custom OpenAI-compatible address, or https://api.anthropic.com. When the user presses Connect GitHub in Settings, it asks for https://github.com and https://api.github.com, to sign in and to commit their submissions to their own repository. The broad pattern exists only because the model server's address is whatever the user types.
   ```
 
 - Content scripts on `https://leetcode.com/problems/*` (if asked):
@@ -186,11 +189,11 @@ All JavaScript ships in the package. Model replies are shown as text and never e
 
 **Data usage, what the extension collects or handles** (the store counts data kept only in the browser too):
 
-- [x] **Website content**: the problem text and the user's code in the editor, sent to the provider they chose.
+- [x] **Website content**: the problem text and the user's code in the editor, sent to the provider they chose; with GitHub sync on, the user's own submissions, committed to their own repository.
 - [x] **Personal communications**: the messages the user types to the tutor.
-- [x] **Authentication information**: the user's own OpenAI or Claude API key, kept in local extension storage and sent only to that provider.
+- [x] **Authentication information**: the user's own OpenAI or Claude API key, kept in local extension storage and sent only to that provider; with GitHub sync on, their GitHub sign-in token, sent only to GitHub.
 - [x] **User activity**: the extension notices Run and Submit clicks and their keyboard shortcuts on problem pages, and reads LeetCode's accepted verdict from the page's own result request to record solved problems locally.
-- [ ] Personally identifiable information
+- [x] **Personally identifiable information**: with GitHub sync on, the user's GitHub account name and avatar address, shown in Settings and never sent anywhere else.
 - [ ] Health information
 - [ ] Financial and payment information
 - [ ] Location
@@ -205,7 +208,7 @@ All JavaScript ships in the package. Model replies are shown as text and never e
 **Privacy policy URL:**
 https://raw.githubusercontent.com/thomsonl/leetcode-capture/main/extension/PRIVACY_POLICY.md
 
-It must serve the current policy (dated 2026-11-05) before you submit, so merge first (step 1 above).
+It must serve the current policy (dated 2026-12-02) before you submit, so merge first (step 1 above).
 The rendered page https://github.com/thomsonl/leetcode-capture/blob/main/extension/PRIVACY_POLICY.md works too, if you prefer it.
 
 ## Distribution tab

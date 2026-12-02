@@ -293,7 +293,7 @@ test('a repo MyLeet cannot reach waits for access, then is used once granted', a
   const storage = memoryStorage(connected({ repo: '', repoId: null }));
   const sync = make(storage, hub);
   const answer = await sync.handleMessage({ type: 'lc-tutor:github-use', repo: 'student/blog' }, page);
-  assert.deepEqual([answer.ok, answer.needsAccess, answer.installUrl], [false, true, 'https://github.com/apps/myleet/installations/new']);
+  assert.deepEqual([answer.ok, answer.needsAccess, answer.installUrl], [false, true, 'https://github.com/apps/myleet-for-leetcode/installations/new']);
   assert.equal((await sync.handleMessage({ type: 'lc-tutor:github-state' }, page)).want, 'student/blog');
   // The student granted access on GitHub (the fake now answers for it).
   hub.repo.name = 'student/blog';
