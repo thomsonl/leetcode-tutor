@@ -294,12 +294,13 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 /* Settings: the model and its options on the left, what the tutor is told and
    the helper on the right. One column on a narrow page. */
 @media (min-width: 900px) {
-  #panel-settings:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; column-gap: 24px; align-items: start; }
+  #panel-settings:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; column-gap: 24px; align-items: start; }
   #panel-settings > #offline { grid-column: 1 / -1; grid-row: 1; }
-  #panel-settings > form { grid-column: 1; grid-row: 2 / span 2; min-width: 0; }
+  #panel-settings > form { grid-column: 1; grid-row: 2 / span 3; min-width: 0; }
   #panel-settings > #prompts-card { grid-column: 2; grid-row: 2; }
-  #panel-settings > #helper-card { grid-column: 2; grid-row: 3; }
-  #panel-settings > #version-line { grid-column: 1 / -1; grid-row: 4; }
+  #panel-settings > #github-card { grid-column: 2; grid-row: 3; }
+  #panel-settings > #helper-card { grid-column: 2; grid-row: 4; }
+  #panel-settings > #version-line { grid-column: 1 / -1; grid-row: 5; }
   /* Half a page is too narrow for four fields in a row. */
   #panel-settings .add-profile[data-open="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #panel-settings .add-actions { grid-column: span 2; }
@@ -323,3 +324,29 @@ html { scrollbar-gutter: stable; }
 .local-server > summary { cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 600; list-style-position: inside; }
 .local-server[open] > summary { margin-bottom: 12px; }
 .local-server .toggle.number { padding-bottom: 0; }
+
+/* GitHub: connect with a short code, then the repo every accepted solution is saved to. */
+#github-body { display: grid; gap: 14px; }
+#github-body > * { margin: 0; }
+.gh-connect { display: inline-flex; align-items: center; gap: 8px; background: var(--text); color: var(--surface); border-color: transparent; }
+.gh-connect:hover:not(:disabled) { background: var(--text); filter: brightness(0.92); }
+.gh-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.gh-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.gh-code { font: 600 24px/34px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 3px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--fill); user-select: all; }
+.gh-spin { display: inline-block; flex: none; width: 12px; height: 12px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: gh-spin 0.9s linear infinite; vertical-align: -1px; margin-right: 6px; }
+@keyframes gh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gh-spin { animation: none; } }
+.gh-account { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gh-avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); object-fit: cover; }
+.gh-account-text { display: grid; min-width: 0; }
+.gh-login { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-account-text a { color: var(--muted); font-size: 13px; line-height: 18px; text-decoration: none; }
+.gh-account-text a:hover { text-decoration: underline; }
+.gh-where { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px; }
+.gh-where + .hint { margin-top: -8px; }
+#github-card .toggle { padding: 0; border: 0; }
+.gh-last { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--fill); font-size: 13px; line-height: 18px; }
+.gh-last[data-kind="error"] { background: color-mix(in srgb, var(--red) 12%, transparent); }
+.gh-last a { flex: none; color: var(--focus); }
+.gh-error { color: var(--red); }
+#github-card .hint a { color: var(--focus); }

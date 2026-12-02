@@ -1413,6 +1413,15 @@
     .diff[data-level="Easy"] { color: var(--easy); }
     .diff[data-level="Medium"] { color: var(--medium); }
     .diff[data-level="Hard"] { color: var(--red); }
+    /* The GitHub line: how saving this solution to the student's repo went. */
+    .solved-github { display: flex; align-items: center; gap: 6px; margin-left: 24px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+    .solved-github[hidden] { display: none; }
+    .solved-github svg { flex: none; }
+    .solved-github[data-state="failed"] .solved-github-text { color: var(--red); }
+    .solved-github button.solved-more { font-size: 12px; }
+    .solved-spin { flex: none; width: 10px; height: 10px; border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: solved-spin 0.9s linear infinite; }
+    @keyframes solved-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .solved-spin { animation: none; border-top-color: currentColor; opacity: 0.6; } }
     .solved-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-left: 24px; min-width: 0; }
     /* Only the newest card offers the list menu: an older one shows what it
        suggested then, not the list chosen since. */
@@ -2585,7 +2594,7 @@
     if (!data || typeof data !== "object" || data.slug !== slug || !data.card || typeof data.card !== "object") return null;
     const card = data.card;
     const title = cleanText(card.solvedTitle) || cleanText(data.pageTitle) || "this problem";
-    return { kind: "solved", title, slug, skills: cleanSkills(card.skills), ...cardSuggestions(card) };
+    return { kind: "solved", title, slug, skills: cleanSkills(card.skills), github: data.github === true ? { state: "saving", url: "", error: "" } : null, ...cardSuggestions(card) };
   }
 
   function checkCircleIcon() {
@@ -2629,6 +2638,62 @@
     return list;
   }
 
+  function gitHubIcon() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    for (const [name, value] of [["width", "14"], ["height", "14"], ["viewBox", "0 0 16 16"], ["fill", "currentColor"], ["aria-hidden", "true"]]) svg.setAttribute(name, value);
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  // "Saving to GitHub", then how it went (leetcode-capture:github-saved).
+  function gitHubLine(item) {
+    const line = el("p", "solved-github");
+    const g = item.github;
+    line.hidden = !g;
+    if (!g) return line;
+    line.dataset.state = g.state;
+    line.setAttribute("role", "status");
+    line.appendChild(g.state === "saving" ? el("span", "solved-spin") : gitHubIcon());
+    const words = { saving: "Saving to GitHub", saved: "Saved to GitHub", unchanged: "Already on GitHub, nothing changed", failed: "Could not save to GitHub." };
+    line.appendChild(el("span", "solved-github-text", words[g.state]));
+    if (g.state === "saved" && g.url) {
+      const link = el("a", "", "View commit");
+      link.href = g.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      line.appendChild(el("span", "", "\u00b7"));
+      line.appendChild(link);
+    }
+    if (g.state === "failed" && messagingRuntime()) {
+      if (g.error) line.title = g.error;
+      const open = el("button", "solved-more", "Settings");
+      open.type = "button";
+      open.addEventListener("click", () => sendToWorker({ type: "lc-tutor:open-settings" }));
+      line.appendChild(open);
+    }
+    return line;
+  }
+
+  // The newest card for `slug` whose upload is still waiting gets the outcome.
+  function gitHubSaved(state, slug, detail) {
+    let data;
+    try {
+      data = JSON.parse(detail);
+    } catch {
+      return false;
+    }
+    if (!data || data.slug !== slug) return false;
+    const item = [...itemsFor(state, slug)].reverse().find((i) => i.kind === "solved" && i.github && i.github.state === "saving");
+    if (!item) return false;
+    const url = typeof data.url === "string" && data.url.startsWith("https://github.com/") ? data.url : "";
+    item.github = { state: data.ok !== true ? "failed" : data.unchanged === true ? "unchanged" : "saved", url, error: cleanText(data.error, 300) };
+    touch(item);
+    return true;
+  }
+
   function renderSolved(item) {
     const card = el("section", "solved");
     card.setAttribute("aria-label", "Accepted");
@@ -2650,6 +2715,7 @@
       foot.appendChild(more);
       card.appendChild(foot);
     }
+    card.appendChild(gitHubLine(item));
     return card;
   }
 
@@ -2703,6 +2769,8 @@
     if (old) old.replaceWith(solvedList(item));
     const select = node.querySelector(".solved-switch select");
     if (select && select.value !== item.roadmapId) select.value = item.roadmapId;
+    const github = node.querySelector(".solved-github");
+    if (github) github.replaceWith(gitHubLine(item));
   }
 
   // ---- "Practice a skill" ----------------------------------------------
@@ -4671,6 +4739,11 @@
       pushItem(state, slug, item);
       if (!active) setUnread(true);
       noteApplied(slug);
+    });
+    // The solution was saved to the student's GitHub repo, or could not be.
+    document.addEventListener("leetcode-capture:github-saved", (event) => {
+      const slug = currentSlug();
+      if (slug && gitHubSaved(state, slug, event.detail)) noteApplied(slug);
     });
 
     // Not running as an extension (the e2e fixture injects this script into

@@ -69,6 +69,14 @@
         <div id="prompts-body"></div>
       </section>
 
+      <section class="card" id="github-card" aria-labelledby="github-heading">
+        <div class="helper-head">
+          <h2 id="github-heading">GitHub</h2>
+          <p id="github-state" class="connection" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="github-state-text">Checking</span></p>
+        </div>
+        <div id="github-body"></div>
+      </section>
+
       <section class="card" id="helper-card" aria-labelledby="helper-heading">
         <div class="helper-head">
           <h2 id="helper-heading">Helper</h2>
@@ -86,6 +94,7 @@
     <div id="panel-changelog" role="tabpanel" aria-labelledby="tab-changelog" hidden></div>
   </main>
   <script src="settings.js"></script>
+  <script src="github-settings.js"></script>
   <script type="module" src="progress.js"></script>
 </body>
 </html>

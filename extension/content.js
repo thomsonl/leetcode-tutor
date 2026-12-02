@@ -342,7 +342,7 @@
     if (!answer || answer.ok !== true || answer.recorded !== true || !answer.card) return;
     events.dispatchEvent(
       new CustomEvent("leetcode-capture:solved", {
-        detail: JSON.stringify({ slug, pageTitle: titleOf(), card: answer.card }),
+        detail: JSON.stringify({ slug, pageTitle: titleOf(), card: answer.card, github: answer.github === true }),
       })
     );
   }

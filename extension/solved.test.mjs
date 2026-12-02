@@ -570,7 +570,7 @@ test('content.js forwards an accepted submission once and hands the card to the 
   await handleAccepted(ev(JSON.stringify({ submissionId: '505', slug: '3sum' })), opts);
   await handleAccepted(ev(JSON.stringify({ submissionId: '506' })), opts);
   assert.deepEqual(sent, [{ type: 'lc-tutor:accepted', submissionId: '501', slug: 'two-sum' }], 'nothing but the id and the checked slug go to the worker');
-  assert.deepEqual(solved, [{ slug: 'two-sum', pageTitle: 'Two Sum', card }]);
+  assert.deepEqual(solved, [{ slug: 'two-sum', pageTitle: 'Two Sum', card, github: false }]);
   // A worker that records nothing (already seen) or cannot be asked: no card.
   await handleAccepted(ev(JSON.stringify({ submissionId: '502', slug: 'two-sum' })), { ...opts, send: async () => ({ ok: true, recorded: false, card: null }) });
   await handleAccepted(ev(JSON.stringify({ submissionId: '503', slug: 'two-sum' })), { ...opts, send: async () => null });
