@@ -459,6 +459,15 @@ test('after the reload the options page opens again once, and the API still miss
   assert.equal(world.setup.state(), 'stuck');
 });
 
+test('the worker start and onInstalled asking to reopen at the same moment open Settings once', async (t) => {
+  const world = nativeWorld(t, { store: { [NATIVE_RELOAD_KEY]: { at: 4_999_000 }, [SETTINGS_RESUME_KEY]: { at: 4_999_000, provider: 'chatgpt', reopen: true } } });
+  const [a, b] = await Promise.all([world.setup.reopenAfterReload(), world.setup.reopenAfterReload()]);
+  assert.equal(a, true);
+  assert.equal(b, true);
+  assert.equal(world.opened, 1, 'one Settings tab');
+  assert.equal(world.store[SETTINGS_RESUME_KEY].reopen, false);
+});
+
 test('the API present after the reload clears the guard, so a later grant gets its own reload', async (t) => {
   const world = nativeWorld(t, { api: true, store: { [NATIVE_RELOAD_KEY]: { at: 1 } } });
   assert.equal(await world.setup.check(true), 'ready');

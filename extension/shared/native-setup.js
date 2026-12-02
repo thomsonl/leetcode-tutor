@@ -72,11 +72,25 @@ export function freshResume(record, now) {
 //                the panel reloads its own page once the extension is back
 //                instead of saying it was updated (panel.js, setupRestart)
 // check(granted) is called on every helper refresh with the permission
-// state; it schedules the one reload. reopenAfterReload() runs once at
-// worker start. state() is what the options page is told.
+// state; it schedules the one reload. reopenAfterReload() runs at worker
+// start (and from onInstalled), opening Settings at most once. state() is what the options page is told.
 export function createNativeSetup({ storage, permitted, hasApi, reload, settingsOpen, openSettings, timers, now = () => Date.now(), log = () => {}, beforeReload = null }) {
   let current = null;
   let reloadTimer = null;
+  let reopening = null;
+
+  async function reopenOnce() {
+    const resume = freshResume(await read(SETTINGS_RESUME_KEY), now());
+    if (!resume || !resume.reopen) return false;
+    try {
+      // Only once, even if this worker starts again before the page reads it.
+      await storage.set({ [SETTINGS_RESUME_KEY]: { ...resume, reopen: false } });
+    } catch {
+      return false;
+    }
+    await openSettings();
+    return true;
+  }
 
   async function read(key) {
     try {
@@ -151,17 +165,16 @@ export function createNativeSetup({ storage, permitted, hasApi, reload, settings
       return current;
     },
 
-    async reopenAfterReload() {
-      const resume = freshResume(await read(SETTINGS_RESUME_KEY), now());
-      if (!resume || !resume.reopen) return false;
-      try {
-        // Only once, even if this worker starts again before the page reads it.
-        await storage.set({ [SETTINGS_RESUME_KEY]: { ...resume, reopen: false } });
-      } catch {
-        return false;
+    // The worker calls this both at start and from runtime.onInstalled (a
+    // reload fires both), so calls made while one runs share it: two would
+    // each read reopen: true before either wrote false, and open two tabs.
+    reopenAfterReload() {
+      if (!reopening) {
+        reopening = reopenOnce().finally(() => {
+          reopening = null;
+        });
       }
-      await openSettings();
-      return true;
+      return reopening;
     },
 
     state: () => current,
