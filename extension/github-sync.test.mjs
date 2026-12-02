@@ -92,7 +92,7 @@ function fakeGitHub({ empty = false, deviceAnswers = [], tokenExpiresIn } = {}) 
 
 const connected = (sync = {}) => ({
   [GITHUB_AUTH_KEY]: { token: 'tok-1', login: 'student' },
-  [GITHUB_SYNC_KEY]: { enabled: true, repo: 'student/leetcode', branch: '', ...sync },
+  [GITHUB_SYNC_KEY]: { enabled: true, repo: 'student/leetcode', ...sync },
 });
 const page = { fromPage: true, pageSlug: null };
 const tab = (slug) => ({ fromPage: false, pageSlug: slug });
@@ -132,7 +132,7 @@ test('repo and branch names are checked', () => {
   assert.ok(!isRepoName('a/.git'));
   assert.ok(isBranchName('main') && isBranchName('feature/x'));
   assert.ok(!isBranchName('a..b') && !isBranchName('/x') && !isBranchName('x.lock'));
-  assert.deepEqual(normalizeSyncSettings({ enabled: 'yes', repo: 'bad', branch: '..' }), { enabled: false, repo: '', branch: '', lastUpload: null });
+  assert.deepEqual(normalizeSyncSettings({ enabled: 'yes', repo: 'bad', branch: 'dev' }), { enabled: false, repo: '', lastUpload: null });
 });
 
 test('base64 keeps non-ASCII text intact', () => {
@@ -260,5 +260,5 @@ test('github-set checks what it saves', async () => {
   const sync = createGitHubSync({ storage, fetch: fakeGitHub().fetch, clientId: 'x' });
   assert.equal((await sync.handleMessage({ type: 'lc-tutor:github-set', repo: 'nope' }, page)).ok, false);
   assert.equal((await sync.handleMessage({ type: 'lc-tutor:github-set', branch: 'dev', enabled: false }, page)).ok, true);
-  assert.deepEqual([storage.data[GITHUB_SYNC_KEY].branch, storage.data[GITHUB_SYNC_KEY].enabled], ['dev', false]);
+  assert.deepEqual([storage.data[GITHUB_SYNC_KEY].branch, storage.data[GITHUB_SYNC_KEY].enabled], [undefined, false]);
 });

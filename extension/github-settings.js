@@ -181,8 +181,7 @@
     account.appendChild(button("Disconnect", { onClick: disconnect }));
     body.appendChild(account);
 
-    // Repo and branch
-    const where = el("div", "gh-where");
+    // Repo (uploads go to its default branch)
     const repoField = el("div", "field");
     const repoLabel = el("label", "", "Repository");
     repoLabel.htmlFor = "github-repo";
@@ -203,29 +202,7 @@
     select.value = state.repo || "";
     select.addEventListener("change", () => save({ repo: select.value, enabled: select.value ? state.enabled || !state.repo : false }));
     repoField.append(repoLabel, select);
-    const branchField = el("div", "field");
-    const branchLabel = el("label", "", "Branch ");
-    branchLabel.appendChild(el("span", "opt", "(optional)"));
-    branchLabel.htmlFor = "github-branch";
-    const branch = el("input");
-    branch.type = "text";
-    branch.id = "github-branch";
-    branch.spellcheck = false;
-    branch.autocomplete = "off";
-    const chosen = (repos || []).find((r) => r.name === state.repo);
-    branch.placeholder = chosen ? chosen.defaultBranch : "main";
-    branch.value = state.branch;
-    branch.addEventListener("change", () => save({ branch: branch.value.trim() }));
-    // The card sits inside the model form: Enter saves the branch instead of submitting it.
-    branch.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        branch.blur();
-      }
-    });
-    branchField.append(branchLabel, branch);
-    where.append(repoField, branchField);
-    body.appendChild(where);
+    body.appendChild(repoField);
 
     const help = el("p", "hint");
     help.append(

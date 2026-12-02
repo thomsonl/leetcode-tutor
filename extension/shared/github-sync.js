@@ -12,7 +12,8 @@
 //                  token is only ever sent to GitHub, never to a page.
 //   githubPending: { deviceCode, userCode, verificationUri, expiresAt, interval }
 //                  while a sign-in waits for the student on github.com.
-//   githubSync:    { enabled, repo: "owner/name", branch, lastUpload }
+//   githubSync:    { enabled, repo: "owner/name", lastUpload }
+//                  Uploads always go to the repo's default branch.
 //
 // What one accepted submission becomes, one commit in the chosen repo:
 //   <number>-<slug>/solution.<ext>   the accepted code (one file per language)
@@ -29,7 +30,7 @@
 //     lc-tutor:github-cancel       forgets a waiting sign-in
 //     lc-tutor:github-disconnect   forgets the token and the repo choice
 //     lc-tutor:github-repos        repos the student can push to
-//     lc-tutor:github-set          { enabled?, repo?, branch? }
+//     lc-tutor:github-set          { enabled?, repo? }
 //   from a problem tab (content.js, after an accepted submission):
 //     lc-tutor:github-upload       { slug, submission }
 //
@@ -73,7 +74,6 @@ export function normalizeSyncSettings(raw) {
   const out = {
     enabled: r.enabled === true,
     repo: isRepoName(r.repo) ? r.repo : '',
-    branch: isBranchName(r.branch) ? r.branch : '',
     lastUpload: null,
   };
   const last = r.lastUpload;
@@ -353,10 +353,6 @@ export function createGitHubSync({ storage, fetch, hasAccess = async () => true,
       if (message.repo !== '' && !isRepoName(message.repo)) return { ok: false, error: 'Not a repo name.' };
       next.repo = message.repo;
     }
-    if (message.branch !== undefined) {
-      if (message.branch !== '' && !isBranchName(message.branch)) return { ok: false, error: 'Not a branch name.' };
-      next.branch = message.branch;
-    }
     await storage.set({ [GITHUB_SYNC_KEY]: next });
     return { ok: true };
   }
@@ -405,11 +401,8 @@ export function createGitHubSync({ storage, fetch, hasAccess = async () => true,
       const title = sub.number ? `${sub.number}. ${sub.title}` : sub.title;
       const record = (fields) => storage.set({ [GITHUB_SYNC_KEY]: { ...sync, lastUpload: { at: now().toISOString(), title, ...fields } } });
       try {
-        let branch = sync.branch;
-        if (!branch) {
-          const { body: info } = await gh(`/repos/${sync.repo}`);
-          branch = isBranchName(info.default_branch) ? info.default_branch : 'main';
-        }
+        const { body: info } = await gh(`/repos/${sync.repo}`);
+        const branch = isBranchName(info.default_branch) ? info.default_branch : 'main';
         const files = solutionFiles(sub, now());
         const existed = await gh(`/repos/${sync.repo}/contents/${encodePath(files[0].path)}?ref=${encodeURIComponent(branch)}`, { allow: [404, 409] });
         const result = await commitFiles(sync.repo, branch, files, commitMessage(sub, Boolean(existed.body)));

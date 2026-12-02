@@ -341,8 +341,7 @@ html { scrollbar-gutter: stable; }
 .gh-login { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gh-account-text a { color: var(--muted); font-size: 13px; line-height: 18px; text-decoration: none; }
 .gh-account-text a:hover { text-decoration: underline; }
-.gh-where { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px; }
-.gh-where + .hint { margin-top: -8px; }
+#github-body > .field + .hint { margin-top: -8px; }
 #github-card .toggle { padding: 0; border: 0; }
 .gh-last { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--fill); font-size: 13px; line-height: 18px; }
 .gh-last[data-kind="error"] { background: color-mix(in srgb, var(--red) 12%, transparent); }
