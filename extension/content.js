@@ -364,7 +364,7 @@
     "query lcTutorSubmission($submissionId: Int!) { submissionDetails(submissionId: $submissionId) { " +
     "runtimeDisplay runtimePercentile memoryDisplay memoryPercentile code timestamp statusCode " +
     "lang { name verboseName } question { questionFrontendId title titleSlug difficulty topicTags { name } } } }";
-  async function fetchSubmission(submissionId, { fetchImpl = (...args) => fetch(...args), wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 4 } = {}) {
+  async function fetchSubmission(submissionId, { fetchImpl = (...args) => fetch(...args), wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 4, accepted = true } = {}) {
     const csrf = (/(?:^|;\s*)csrftoken=([^;]+)/.exec(typeof document !== "undefined" ? document.cookie || "" : "") || [])[1];
     for (let attempt = 0; attempt < tries; attempt += 1) {
       if (attempt) await wait(1500);
@@ -378,7 +378,10 @@
         if (!response.ok) continue;
         const body = await response.json();
         const details = body && body.data && body.data.submissionDetails;
-        if (details && typeof details.code === "string" && details.code && details.statusCode === 10 && details.runtimeDisplay) return details;
+        const judged = details && typeof details.code === "string" && details.code && Number.isInteger(details.statusCode);
+        // An accepted one waits for the judge's runtime; any other is ready as it is.
+        const ready = judged && (accepted ? details.statusCode === 10 && details.runtimeDisplay : true);
+        if (ready) return { ...details, submissionId: String(submissionId) };
       } catch {
         // try again
       }
@@ -388,8 +391,8 @@
 
   // Reads the submission and asks the worker to commit it. The outcome goes
   // to the panel as leetcode-capture:github-saved ({ ok, unchanged, url, error }).
-  async function uploadToGitHub(submissionId, slug, { events = document, send = sendToBackground, read = fetchSubmission } = {}) {
-    const submission = await read(submissionId);
+  async function uploadToGitHub(submissionId, slug, { events = document, send = sendToBackground, read = fetchSubmission, accepted = true } = {}) {
+    const submission = await read(submissionId, { accepted });
     const answer = submission ? await send({ type: "lc-tutor:github-upload", slug, submission }) : { ok: false, error: "Could not read the submission from LeetCode." };
     const result = answer || { ok: false, error: "MyLeet could not be reached." };
     events.dispatchEvent(
@@ -398,6 +401,110 @@
       })
     );
     return result;
+  }
+
+  // A Submit the judge did not accept (inject.js): committed to GitHub only
+  // when the student chose "All" submissions in Settings. Like
+  // handleAccepted, a verdict for another problem than the page's is dropped.
+  async function handleJudged(event, { send = sendToBackground, slugOf = getProblemSlug, saveToGitHub = uploadToGitHub, events = document } = {}) {
+    let detail = null;
+    try {
+      detail = JSON.parse(event.detail);
+    } catch {
+      return false;
+    }
+    const id = detail && detail.submissionId;
+    if (typeof id !== "string" || !/^\d{1,20}$/.test(id) || acceptedIds.has(id)) return false;
+    acceptedIds.add(id);
+    const slug = slugOf();
+    if (!slug || detail.slug !== slug) return false;
+    const answer = await send({ type: "lc-tutor:github-wants", slug, accepted: false });
+    if (!answer || answer.ok !== true || answer.wants !== true) return false;
+    await saveToGitHub(id, slug, { events, send, accepted: false });
+    return true;
+  }
+
+  // ---- Sync all (Settings' GitHub card) --------------------------------
+  // The worker asks an open problem tab to read every solved problem's
+  // submissions from LeetCode (this page's own session) and commits each
+  // problem as it arrives. The worker hands out one problem at a time
+  // (lc-tutor:github-bulk-next), so Stop in Settings ends the run after the
+  // problem being read. About one LeetCode request a second.
+  const SUBMISSION_LIST_QUERY =
+    "query lcTutorSubmissions($offset: Int!, $limit: Int!, $lastKey: String, $questionSlug: String!) { " +
+    "questionSubmissionList(offset: $offset, limit: $limit, lastKey: $lastKey, questionSlug: $questionSlug) { " +
+    "lastKey hasNext submissions { id statusDisplay lang timestamp } } }";
+  const BULK_PAUSE_MS = 1000;
+  const BULK_MAX_SUBMISSIONS = 50;
+
+  // The ids of one problem's submissions to commit, newest first: in
+  // "accepted" mode the newest accepted one per language, in "all" mode every
+  // one (up to 50). Resolves to an array (empty when there are none) or null
+  // when LeetCode could not be asked.
+  async function fetchSubmissionIds(slug, mode, { fetchImpl = (...args) => fetch(...args), wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+    const csrf = (/(?:^|;\s*)csrftoken=([^;]+)/.exec(typeof document !== "undefined" ? document.cookie || "" : "") || [])[1];
+    const found = [];
+    let lastKey = null;
+    try {
+      for (let page = 0, offset = 0; page < 5; page += 1, offset += 20) {
+        if (page) await wait(BULK_PAUSE_MS);
+        const response = await fetchImpl("/graphql/", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json", ...(csrf ? { "x-csrftoken": csrf } : {}) },
+          body: JSON.stringify({ query: SUBMISSION_LIST_QUERY, variables: { offset, limit: 20, lastKey, questionSlug: slug } }),
+        });
+        if (!response.ok) return null;
+        const body = await response.json();
+        const list = body && body.data && body.data.questionSubmissionList;
+        if (!list || !Array.isArray(list.submissions)) return null;
+        for (const sub of list.submissions) {
+          if (sub && /^\d{1,20}$/.test(String(sub.id))) found.push({ id: String(sub.id), accepted: sub.statusDisplay === "Accepted", lang: String(sub.lang || "") });
+        }
+        if (!list.hasNext || found.length >= BULK_MAX_SUBMISSIONS) break;
+        lastKey = typeof list.lastKey === "string" ? list.lastKey : null;
+      }
+    } catch {
+      return null;
+    }
+    if (mode === "all") return found.slice(0, BULK_MAX_SUBMISSIONS);
+    const langs = new Set();
+    return found.filter((sub) => sub.accepted && !langs.has(sub.lang) && langs.add(sub.lang));
+  }
+
+  let bulkRunning = false;
+  async function runBulkSync({ send = sendToBackground, listIds = fetchSubmissionIds, read = fetchSubmission, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+    if (bulkRunning) return;
+    bulkRunning = true;
+    try {
+      for (let guard = 0; guard < 6000; guard += 1) {
+        const next = await send({ type: "lc-tutor:github-bulk-next" });
+        if (!next || next.ok !== true || next.done === true || typeof next.slug !== "string") break;
+        const ids = (await listIds(next.slug, next.mode)) || [];
+        const submissions = [];
+        for (const sub of ids) {
+          await wait(BULK_PAUSE_MS);
+          const details = await read(sub.id, { accepted: sub.accepted, tries: 2 });
+          if (details) submissions.push(details);
+        }
+        const answer = await send({ type: "lc-tutor:github-bulk-upload", slug: next.slug, submissions });
+        if (!answer) break;
+        await wait(BULK_PAUSE_MS);
+      }
+    } finally {
+      bulkRunning = false;
+    }
+  }
+
+  // The worker's lc-tutor:github-bulk-start: answers whether this tab can
+  // run Sync all (signed in to LeetCode), then runs it.
+  async function startBulkSync({ loginState = fetchLoginState, run = runBulkSync } = {}) {
+    if (bulkRunning) return { ok: true };
+    const login = await loginState();
+    if (!login.ok) return { ok: false, reason: "failed" };
+    if (!login.signedIn) return { ok: false, reason: "signed-out" };
+    run().catch(() => {});
+    return { ok: true };
   }
 
   // A runtime message to the background worker; resolves to its answer, or
@@ -655,6 +762,10 @@
       handleAccepted,
       fetchSubmission,
       uploadToGitHub,
+      handleJudged,
+      fetchSubmissionIds,
+      runBulkSync,
+      startBulkSync,
       fetchSolvedSlugs,
       fetchLoginState,
       autoSync,
@@ -666,6 +777,7 @@
   document.addEventListener("keydown", handleShortcutKeydown, true);
   document.addEventListener("leetcode-capture:snapshot-request", (event) => answerSnapshotRequest(event));
   document.addEventListener("leetcode-capture:submission-accepted", (event) => handleAccepted(event));
+  document.addEventListener("leetcode-capture:submission-judged", (event) => handleJudged(event));
   {
     const runtime =
       (typeof browser !== "undefined" && browser.runtime) || (typeof chrome !== "undefined" && chrome.runtime) || null;
@@ -674,6 +786,10 @@
         if (sender.id !== runtime.id || !message) return undefined;
         if (message.type === "lc-tutor:login-state") {
           fetchLoginState().then(sendResponse, () => sendResponse({ ok: false }));
+          return true;
+        }
+        if (message.type === "lc-tutor:github-bulk-start") {
+          startBulkSync().then(sendResponse, () => sendResponse({ ok: false, reason: "failed" }));
           return true;
         }
         if (message.type !== "lc-tutor:sync-fetch") return undefined;

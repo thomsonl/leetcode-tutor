@@ -586,7 +586,7 @@ test('fetchSubmission asks LeetCode for the submission and waits until the judge
   };
   const waits = [];
   const details = await fetchSubmission('123', { fetchImpl, wait: async (ms) => waits.push(ms) });
-  assert.deepEqual(details, full);
+  assert.deepEqual(details, { ...full, submissionId: '123' });
   assert.equal(calls.length, 3);
   assert.equal(calls[0].variables.submissionId, 123);
   assert.ok(/submissionDetails/.test(calls[0].query));
@@ -622,4 +622,88 @@ test('uploadToGitHub tells the panel how it went', async () => {
   await uploadToGitHub('6', 'two-sum', { events, read: async () => null, send: async () => assert.fail('nothing to send') });
   assert.equal(seen[1][1].ok, false);
   assert.match(seen[1][1].error, /Could not read the submission/);
+});
+
+test('fetchSubmission takes a rejected submission as it is when asked for one', async () => {
+  const { fetchSubmission } = require(path.join(__dirname, 'content.js'));
+  const wrong = { code: 'print(2)', statusCode: 11, runtimeDisplay: 'N/A', lang: { name: 'python3' }, question: { titleSlug: 'two-sum' } };
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ data: { submissionDetails: wrong } }) });
+  assert.deepEqual(await fetchSubmission('7', { fetchImpl, wait: async () => {}, accepted: false }), { ...wrong, submissionId: '7' });
+  // Asked for an accepted one, a rejected answer is never taken.
+  assert.equal(await fetchSubmission('7', { fetchImpl, wait: async () => {}, tries: 2 }), null);
+});
+
+test('a rejected submission goes to GitHub only when the worker wants all submissions', async () => {
+  const { handleJudged } = require(path.join(__dirname, 'content.js'));
+  const event = (id, slug = 'two-sum') => ({ detail: JSON.stringify({ submissionId: id, slug }) });
+  const saved = [];
+  const asked = [];
+  const run = (e, wants) => handleJudged(e, {
+    send: async (m) => (asked.push(m), { ok: true, wants }),
+    slugOf: () => 'two-sum',
+    saveToGitHub: async (id, slug, opts) => saved.push([id, slug, opts.accepted]),
+  });
+  assert.equal(await run(event('801'), false), false);
+  assert.equal(await run(event('802'), true), true);
+  assert.equal(await run(event('802'), true), false, 'each id once');
+  assert.equal(await run(event('803', 'other-problem'), true), false, 'a verdict for another problem is dropped');
+  assert.equal(await run({ detail: 'not json' }, true), false);
+  assert.deepEqual(saved, [['802', 'two-sum', false]]);
+  assert.deepEqual(asked[0], { type: 'lc-tutor:github-wants', slug: 'two-sum', accepted: false });
+});
+
+test('fetchSubmissionIds keeps the newest accepted one per language, or every one in all mode', async () => {
+  const { fetchSubmissionIds } = require(path.join(__dirname, 'content.js'));
+  const pages = [
+    { hasNext: true, lastKey: 'k1', submissions: [
+      { id: '9', statusDisplay: 'Wrong Answer', lang: 'python3' },
+      { id: '8', statusDisplay: 'Accepted', lang: 'python3' },
+      { id: '7', statusDisplay: 'Accepted', lang: 'cpp' },
+    ] },
+    { hasNext: false, lastKey: null, submissions: [{ id: '6', statusDisplay: 'Accepted', lang: 'python3' }] },
+  ];
+  const make = () => {
+    const queue = pages.map((p) => p);
+    const bodies = [];
+    return {
+      bodies,
+      fetchImpl: async (url, init) => (bodies.push(JSON.parse(init.body)), { ok: true, json: async () => ({ data: { questionSubmissionList: queue.shift() } }) }),
+    };
+  };
+  const a = make();
+  const accepted = await fetchSubmissionIds('two-sum', 'accepted', { fetchImpl: a.fetchImpl, wait: async () => {} });
+  assert.deepEqual(accepted.map((s) => s.id), ['8', '7']);
+  assert.equal(a.bodies[1].variables.lastKey, 'k1');
+  assert.equal(a.bodies[0].variables.questionSlug, 'two-sum');
+  const b = make();
+  const all = await fetchSubmissionIds('two-sum', 'all', { fetchImpl: b.fetchImpl, wait: async () => {} });
+  assert.deepEqual(all.map((s) => s.id), ['9', '8', '7', '6']);
+  assert.equal(await fetchSubmissionIds('x', 'all', { fetchImpl: async () => ({ ok: false }), wait: async () => {} }), null);
+});
+
+test('runBulkSync pulls one problem at a time and stops when the worker says done', async () => {
+  const { runBulkSync, startBulkSync } = require(path.join(__dirname, 'content.js'));
+  const queue = ['two-sum', 'valid-anagram'];
+  const sent = [];
+  const send = async (m) => {
+    sent.push(m);
+    if (m.type === 'lc-tutor:github-bulk-next') return queue.length ? { ok: true, slug: queue.shift(), mode: 'accepted' } : { ok: true, done: true };
+    return { ok: true };
+  };
+  await runBulkSync({
+    send,
+    listIds: async (slug) => (slug === 'two-sum' ? [{ id: '1', accepted: true }] : []),
+    read: async (id) => ({ id, code: 'x' }),
+    wait: async () => {},
+  });
+  const uploads = sent.filter((m) => m.type === 'lc-tutor:github-bulk-upload');
+  assert.deepEqual(uploads, [
+    { type: 'lc-tutor:github-bulk-upload', slug: 'two-sum', submissions: [{ id: '1', code: 'x' }] },
+    { type: 'lc-tutor:github-bulk-upload', slug: 'valid-anagram', submissions: [] },
+  ]);
+  assert.equal(sent.at(-1).type, 'lc-tutor:github-bulk-next');
+  assert.deepEqual(await startBulkSync({ loginState: async () => ({ ok: true, signedIn: false }), run: async () => assert.fail('signed out') }), { ok: false, reason: 'signed-out' });
+  let ran = false;
+  assert.deepEqual(await startBulkSync({ loginState: async () => ({ ok: true, signedIn: true }), run: async () => { ran = true; } }), { ok: true });
+  assert.equal(ran, true);
 });

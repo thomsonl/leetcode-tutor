@@ -336,9 +336,31 @@ const github = createGitHubSync({
   },
   fetch: (...args) => fetch(...args),
   hasAccess: () => api.permissions.contains({ origins: GITHUB_ORIGINS }),
+  // Sync all runs in an open problem tab, which is signed in to LeetCode.
+  startBulk: () => askProblemTabs({ type: "lc-tutor:github-bulk-start" }),
   log: (text) => console.warn(`[leetcode-capture] ${text}`),
 });
 const SOLVED_MESSAGES = new Set(["lc-tutor:accepted", "lc-tutor:solved-set", "lc-tutor:star-set", "lc-tutor:set-list", "lc-tutor:practice", "lc-tutor:sync-check", "lc-tutor:sync-solved"]);
+
+// Asks every tab until a LeetCode problem page (the content script) answers
+// ok. No tab permission, so tab addresses are hidden and every tab is asked.
+// Resolves to that answer, or { ok: false, reason: "no-tab" | "signed-out" | "failed" }.
+async function askProblemTabs(message) {
+  const tabs = (await api.tabs.query({})).slice(0, 200);
+  let reached = false;
+  for (const tab of tabs) {
+    let answer = null;
+    try {
+      answer = await api.tabs.sendMessage(tab.id, message);
+    } catch {
+      answer = null;
+    }
+    if (answer) reached = true;
+    if (answer && answer.ok === true) return answer;
+    if (answer && answer.reason === "signed-out") return answer;
+  }
+  return { ok: false, reason: reached ? "failed" : "no-tab" };
+}
 
 async function syncNow() {
   // No tab permission, so tab addresses are hidden: every tab is asked, and
@@ -462,8 +484,9 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && typeof message.type === "string" && message.type.startsWith("lc-tutor:github-")) {
     const fromPage = Boolean(sender.url && sender.url.startsWith(`${new URL(api.runtime.getURL("")).origin}/`));
     // Like lc-tutor:accepted: a problem page in a tab, named by its live address.
-    const pageSlug = sender.tab && slugFromUrl(sender.url) && isSlug(message.slug) ? message.slug : null;
-    github.handleMessage(message, { fromPage, pageSlug }).then(sendResponse, () => sendResponse({ ok: false }));
+    const fromProblemTab = Boolean(sender.tab && slugFromUrl(sender.url));
+    const pageSlug = fromProblemTab && isSlug(message.slug) ? message.slug : null;
+    github.handleMessage(message, { fromPage, pageSlug, fromProblemTab }).then(sendResponse, () => sendResponse({ ok: false }));
     return true;
   }
   // A Run or Submit makes its tab the active problem.

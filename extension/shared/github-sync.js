@@ -1,55 +1,85 @@
-// extension/shared/github-sync.js - saves each accepted solution to the
-// student's own GitHub repo, if they connected one in Settings.
+// extension/shared/github-sync.js - commits the student's LeetCode
+// submissions to their own GitHub repo, once they connected one in Settings.
 //
 // Sign-in is GitHub's device flow: Settings shows a short code, the student
 // enters it on github.com, and the worker receives a user token. Only the
 // app's public client id ships in the extension, never a client secret.
 // The browser asks for github.com and api.github.com access (optional host
 // permissions) when Connect is clicked, so nobody who never connects is asked.
+// Connected with a repo chosen means commits are on; Disconnect turns them off.
 //
 // Storage (storage.local):
-//   githubAuth:    { token, refreshToken?, expiresAt?, login, avatarUrl } the
-//                  token is only ever sent to GitHub, never to a page.
+//   githubAuth:    { token, refreshToken?, expiresAt?, login, userId, avatarUrl }
+//                  The token is only ever sent to GitHub, never to a page.
 //   githubPending: { deviceCode, userCode, verificationUri, expiresAt, interval }
 //                  while a sign-in waits for the student on github.com.
-//   githubSync:    { enabled, repo: "owner/name", lastUpload }
-//                  Uploads always go to the repo's default branch.
+//   githubSync:    { repo: "owner/name", repoId, private, mode, lastCommit, failed, want }
+//                  The repo is followed by its id, so a rename on GitHub is
+//                  picked up at the next commit. mode is "accepted" (accepted
+//                  submissions only) or "all" (every judged submission).
+//                  want is a repo picked in Settings that MyLeet cannot reach
+//                  yet: it is adopted as soon as the student grants access.
+//   githubSynced:  { repoId, problems: { [slug]: { folder, number, title, difficulty, langs } }, skipped: [slug] }
+//                  What the chosen repo holds, for the unsynced count, the
+//                  root README index and the Problem Sets mark. Rebuilt from
+//                  the repo's own files when a repo is chosen.
+//   githubQueue:   [{ slug, subs, at, tries }] commits that failed, retried
+//                  when Settings opens, at the next commit and at Sync all.
+//   githubBulk:    { running, slugs, index, done, total, at } a Sync all run.
 //
-// What one accepted submission becomes, one commit in the chosen repo:
-//   <number>-<slug>/solution.<ext>   the accepted code (one file per language)
-//   <number>-<slug>/README.md        title, link, difficulty, topics, runtime,
-//                                    memory and the date
-// Solving it again (in the same language) updates both files; a submission
-// whose files are unchanged makes no commit. The Tutor's notes are never sent.
+// What a problem becomes in the repo (one commit each time):
+//   README.md                          index of every problem in the repo
+//   <number>-<slug>/solution.<ext>     the newest accepted code, per language
+//   <number>-<slug>/README.md          title, link, difficulty, topics, stats
+//   <number>-<slug>/attempts/<date>-<id>-<status>.<ext>
+//                                      every judged submission ("all" mode)
+// A commit whose files are unchanged is skipped. The Tutor's notes are never sent.
 //
 // Messages the worker answers (handleMessage):
 //   from the extension's own pages (Settings):
-//     lc-tutor:github-state        what the GitHub card shows
-//     lc-tutor:github-connect      starts the device flow: { userCode, verificationUri }
+//     lc-tutor:github-state        what the GitHub card shows ({ refresh } re-reads GitHub)
+//     lc-tutor:github-connect      starts the device flow
 //     lc-tutor:github-poll         asks GitHub once whether the code was entered
 //     lc-tutor:github-cancel       forgets a waiting sign-in
-//     lc-tutor:github-disconnect   forgets the token and the repo choice
-//     lc-tutor:github-repos        repos the student can push to
-//     lc-tutor:github-set          { enabled?, repo? }
-//   from a problem tab (content.js, after an accepted submission):
-//     lc-tutor:github-upload       { slug, submission }
+//     lc-tutor:github-disconnect   forgets the token and stops commits
+//     lc-tutor:github-repos        the student's repos, each { name, ok, private }
+//     lc-tutor:github-use          { repo } commit to this repo (or ask for access)
+//     lc-tutor:github-create       { name } a new private repo, then use it
+//     lc-tutor:github-visibility   { private }
+//     lc-tutor:github-mode         { mode: "accepted" | "all" }
+//     lc-tutor:github-sync-all     commits every solved problem not in the repo yet
+//     lc-tutor:github-sync-stop    stops that after the current problem
+//   from a problem tab (content.js):
+//     lc-tutor:github-wants        { accepted } whether to read a judged submission
+//     lc-tutor:github-upload       { slug, submission } the page's own problem
+//     lc-tutor:github-bulk-next    the next problem of a Sync all run
+//     lc-tutor:github-bulk-upload  { slug, submissions } that problem's submissions
 //
 // Pure JavaScript with no Node API (extension/shared.test.js checks that).
 
+import { SOLVED_KEY, normalizeSolved } from './solved.js';
+
 // Filled in once the MyLeet GitHub App is registered (with device flow on).
 export const GITHUB_CLIENT_ID = '';
-// The app's slug on github.com, for the "choose which repos" link.
+// The app's slug on github.com, for the "give MyLeet access" page.
 export const GITHUB_APP_SLUG = 'myleet';
 
 export const GITHUB_AUTH_KEY = 'githubAuth';
 export const GITHUB_PENDING_KEY = 'githubPending';
 export const GITHUB_SYNC_KEY = 'githubSync';
+export const GITHUB_SYNCED_KEY = 'githubSynced';
+export const GITHUB_QUEUE_KEY = 'githubQueue';
+export const GITHUB_BULK_KEY = 'githubBulk';
 export const GITHUB_ORIGINS = ['https://github.com/*', 'https://api.github.com/*'];
+export const DEFAULT_REPO_NAME = 'myleet-submissions';
 const API = 'https://api.github.com';
 const STORE_URL = 'https://chromewebstore.google.com/detail/klolbndoiokcflamiielknjgoojjkbdc';
 
 const MAX_CODE = 200_000;
+const MAX_QUEUE = 50;
+const MAX_SUBS = 50;
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+const REPO_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
 const BRANCH_RE = /^[A-Za-z0-9._/-]{1,200}$/;
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -61,51 +91,94 @@ export const LANGUAGE_EXTENSIONS = {
   oraclesql: 'sql', postgresql: 'sql', pythondata: 'py', pandas: 'py', bash: 'sh', cangjie: 'cj',
 };
 
+// LeetCode's judge status codes.
+export const STATUS_NAMES = {
+  10: 'Accepted', 11: 'Wrong Answer', 12: 'Memory Limit Exceeded', 13: 'Output Limit Exceeded',
+  14: 'Time Limit Exceeded', 15: 'Runtime Error', 16: 'Internal Error', 20: 'Compile Error', 21: 'Unknown Error',
+};
+
+export const isSlugName = (value) => typeof value === 'string' && value.length <= 120 && SLUG_RE.test(value);
+
 export function isRepoName(value) {
   return typeof value === 'string' && REPO_RE.test(value) && !value.split('/')[1].startsWith('.');
+}
+
+// A name for a new repo (no owner part).
+export function isNewRepoName(value) {
+  return typeof value === 'string' && REPO_NAME_RE.test(value) && !value.startsWith('.') && value !== '..';
 }
 
 export function isBranchName(value) {
   return typeof value === 'string' && BRANCH_RE.test(value) && !value.includes('..') && !value.startsWith('/') && !value.endsWith('/') && !value.endsWith('.lock');
 }
 
+const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const githubUrl = (value) => (typeof value === 'string' && value.startsWith('https://github.com/') ? value.slice(0, 500) : '');
+
 export function normalizeSyncSettings(raw) {
-  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const r = isObject(raw) ? raw : {};
   const out = {
-    enabled: r.enabled === true,
     repo: isRepoName(r.repo) ? r.repo : '',
-    lastUpload: null,
+    repoId: Number.isSafeInteger(r.repoId) && r.repoId > 0 ? r.repoId : null,
+    private: typeof r.private === 'boolean' ? r.private : null,
+    mode: r.mode === 'all' ? 'all' : 'accepted',
+    lastCommit: null,
+    failed: null,
+    want: isRepoName(r.want) ? r.want : '',
   };
-  const last = r.lastUpload;
-  if (last && typeof last === 'object' && typeof last.at === 'string' && typeof last.title === 'string') {
-    out.lastUpload = {
-      at: last.at,
-      title: last.title.slice(0, 200),
-      ok: last.ok === true,
-      unchanged: last.unchanged === true,
-      url: typeof last.url === 'string' && last.url.startsWith('https://github.com/') ? last.url : '',
-      error: typeof last.error === 'string' ? last.error.slice(0, 300) : '',
-    };
+  const last = r.lastCommit;
+  if (isObject(last) && typeof last.at === 'string' && typeof last.title === 'string') {
+    out.lastCommit = { at: last.at, title: last.title.slice(0, 200), url: githubUrl(last.url) };
+  }
+  const failed = r.failed;
+  if (isObject(failed) && typeof failed.at === 'string') {
+    out.failed = { at: failed.at, error: text(failed.error, 300) };
   }
   return out;
 }
 
-const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+export function normalizeSynced(raw) {
+  const r = isObject(raw) ? raw : {};
+  const problems = {};
+  if (isObject(r.problems)) {
+    for (const [slug, p] of Object.entries(r.problems)) {
+      if (!isSlugName(slug) || !isObject(p) || typeof p.folder !== 'string') continue;
+      problems[slug] = {
+        folder: p.folder.slice(0, 140),
+        number: text(p.number, 20),
+        title: text(p.title, 200) || slug,
+        difficulty: ['Easy', 'Medium', 'Hard'].includes(p.difficulty) ? p.difficulty : '',
+        langs: Array.isArray(p.langs) ? p.langs.filter((l) => typeof l === 'string' && Object.hasOwn(LANGUAGE_EXTENSIONS, l)).slice(0, 30) : [],
+      };
+    }
+  }
+  return {
+    repoId: Number.isSafeInteger(r.repoId) ? r.repoId : null,
+    problems,
+    skipped: Array.isArray(r.skipped) ? r.skipped.filter(isSlugName).slice(0, 6000) : [],
+  };
+}
 
 // LeetCode's submissionDetails answer, checked and trimmed to what is saved.
-// Returns null when something needed is missing.
+// Returns null when something needed is missing. A submission that was not
+// accepted keeps its judge status ("Wrong Answer", ...).
 export function normalizeSubmission(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!isObject(raw)) return null;
   const q = raw.question;
-  const lang = raw.lang && typeof raw.lang === 'object' ? raw.lang : {};
-  if (!q || typeof q !== 'object' || typeof q.titleSlug !== 'string' || !SLUG_RE.test(q.titleSlug) || q.titleSlug.length > 120) return null;
+  const lang = isObject(raw.lang) ? raw.lang : {};
+  if (!isObject(q) || !isSlugName(q.titleSlug)) return null;
   if (typeof raw.code !== 'string' || !raw.code.trim() || raw.code.length > MAX_CODE) return null;
   const langId = typeof lang.name === 'string' ? lang.name.toLowerCase() : '';
   if (!Object.hasOwn(LANGUAGE_EXTENSIONS, langId)) return null;
+  const code = Number(raw.statusCode);
+  if (!Object.hasOwn(STATUS_NAMES, code)) return null;
   const number = text(q.questionFrontendId, 20).trim();
   const pct = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v * 100) / 100 : null);
   const ts = Number(raw.timestamp);
+  const id = String(raw.submissionId ?? raw.id ?? '');
   return {
+    id: /^\d{1,20}$/.test(id) ? id : '',
     slug: q.titleSlug,
     number,
     title: text(q.title, 200).trim() || q.titleSlug,
@@ -114,6 +187,8 @@ export function normalizeSubmission(raw) {
     lang: langId,
     langName: text(lang.verboseName, 40).trim() || langId,
     code: raw.code,
+    accepted: code === 10,
+    status: STATUS_NAMES[code],
     runtime: text(raw.runtimeDisplay, 40).trim(),
     runtimePercentile: pct(raw.runtimePercentile),
     memory: text(raw.memoryDisplay, 40).trim(),
@@ -128,18 +203,38 @@ export function folderName(sub) {
   return sub.slug;
 }
 
-export function solutionFiles(sub, now = new Date()) {
-  const folder = folderName(sub);
-  return [
-    { path: `${folder}/solution.${LANGUAGE_EXTENSIONS[sub.lang]}`, content: sub.code.endsWith('\n') ? sub.code : `${sub.code}\n` },
-    { path: `${folder}/README.md`, content: renderReadme(sub, now) },
-  ];
+const isoDate = (sub, now) => new Date(sub.timestamp ? sub.timestamp * 1000 : now).toISOString().slice(0, 10);
+const withNewline = (code) => (code.endsWith('\n') ? code : `${code}\n`);
+const statusSlug = (status) => status.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const newestFirst = (a, b) => (b.timestamp || 0) - (a.timestamp || 0);
+
+// The files one problem's submissions become. `mode` "all" adds every
+// submission under attempts/. Returns { folder, files, langs, best }.
+export function problemFiles(subs, mode, now = new Date()) {
+  const sorted = [...subs].sort(newestFirst);
+  const accepted = sorted.filter((s) => s.accepted);
+  const best = accepted[0] || sorted[0];
+  const folder = folderName(best);
+  const files = [];
+  const langs = [];
+  for (const sub of accepted) {
+    if (langs.includes(sub.lang)) continue;
+    langs.push(sub.lang);
+    files.push({ path: `${folder}/solution.${LANGUAGE_EXTENSIONS[sub.lang]}`, content: withNewline(sub.code) });
+  }
+  if (mode === 'all') {
+    for (const sub of sorted) {
+      const id = sub.id ? `-${sub.id}` : '';
+      files.push({ path: `${folder}/attempts/${isoDate(sub, now)}${id}-${statusSlug(sub.status)}.${LANGUAGE_EXTENSIONS[sub.lang]}`, content: withNewline(sub.code) });
+    }
+  }
+  if (files.length) files.push({ path: `${folder}/README.md`, content: renderReadme(best, now) });
+  return { folder, files, langs, best };
 }
 
 const mdEscape = (s) => s.replace(/([\\`*_[\]|<>#])/g, '\\$1');
 
 export function renderReadme(sub, now = new Date()) {
-  const date = new Date(sub.timestamp ? sub.timestamp * 1000 : now).toISOString().slice(0, 10);
   const heading = sub.number ? `${sub.number}. ${sub.title}` : sub.title;
   const stat = (value, pct) => (value ? (pct === null ? value : `${value}, beats ${pct}%`) : '-');
   const lines = [
@@ -150,9 +245,9 @@ export function renderReadme(sub, now = new Date()) {
   ];
   if (sub.topics.length) lines.push(`**Topics:** ${sub.topics.map(mdEscape).join(', ')}`, '');
   lines.push(
-    '| Language | Runtime | Memory | Accepted |',
-    '| --- | --- | --- | --- |',
-    `| ${mdEscape(sub.langName)} | ${stat(sub.runtime, sub.runtimePercentile)} | ${stat(sub.memory, sub.memoryPercentile)} | ${date} |`,
+    `| Language | Result | Runtime | Memory | Date |`,
+    '| --- | --- | --- | --- | --- |',
+    `| ${mdEscape(sub.langName)} | ${sub.status} | ${stat(sub.runtime, sub.runtimePercentile)} | ${stat(sub.memory, sub.memoryPercentile)} | ${isoDate(sub, now)} |`,
     '',
     `Saved by [MyLeet](${STORE_URL}).`,
     ''
@@ -160,8 +255,36 @@ export function renderReadme(sub, now = new Date()) {
   return lines.join('\n');
 }
 
-export function commitMessage(sub, updated) {
+// The repo's root README: every problem in it, by number.
+export function renderIndex(problems) {
+  const rows = Object.entries(problems).sort(([sa, a], [sb, b]) => {
+    const na = /^\d+$/.test(a.number) ? Number(a.number) : Infinity;
+    const nb = /^\d+$/.test(b.number) ? Number(b.number) : Infinity;
+    return na - nb || sa.localeCompare(sb);
+  });
+  const counts = { Easy: 0, Medium: 0, Hard: 0 };
+  for (const [, p] of rows) if (counts[p.difficulty] !== undefined) counts[p.difficulty] += 1;
+  const lines = [
+    '# LeetCode submissions',
+    '',
+    `${rows.length} problem${rows.length === 1 ? '' : 's'}: ${counts.Easy} easy, ${counts.Medium} medium, ${counts.Hard} hard. Saved by [MyLeet](${STORE_URL}).`,
+    '',
+    '| # | Problem | Difficulty | Languages |',
+    '| --- | --- | --- | --- |',
+  ];
+  for (const [, p] of rows) {
+    const langs = p.langs.map((l) => `[${l}](${encodeURI(`${p.folder}/solution.${LANGUAGE_EXTENSIONS[l]}`)})`).join(', ') || '-';
+    lines.push(`| ${p.number || '-'} | [${mdEscape(p.title)}](${encodeURI(p.folder)}/) | ${p.difficulty || '-'} | ${langs} |`);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+export function commitMessage(subs, updated) {
+  const sub = [...subs].sort(newestFirst)[0];
   const name = sub.number ? `${sub.number}. ${sub.title}` : sub.title;
+  if (subs.length > 1) return `${updated ? 'Updated' : 'Added'} ${name} (${subs.length} submissions)`;
+  if (!sub.accepted) return `Attempted ${name} (${sub.status}, ${sub.langName})`;
   return `${updated ? 'Updated' : 'Solved'} ${name} (${sub.langName})`;
 }
 
@@ -171,6 +294,23 @@ export function toBase64(value) {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
+}
+
+// The problems a repo's file list holds: "<folder>/solution.<ext>" files in
+// folders named like folderName().
+export function problemsFromPaths(paths) {
+  const problems = {};
+  // Several LeetCode languages share an extension; the common one is meant.
+  const extToLang = { py: 'python3', sql: 'mysql' };
+  for (const [lang, ext] of Object.entries(LANGUAGE_EXTENSIONS)) if (!extToLang[ext]) extToLang[ext] = lang;
+  for (const path of paths) {
+    const m = /^((?:(\d{4,5})-)?([a-z0-9]+(?:-[a-z0-9]+)*))\/solution\.([a-z]+)$/.exec(path);
+    if (!m || !extToLang[m[4]]) continue;
+    const [, folder, number, slug, ext] = m;
+    const p = problems[slug] || (problems[slug] = { folder, number: number ? String(Number(number)) : '', title: slug, difficulty: '', langs: [] });
+    if (!p.langs.includes(extToLang[ext])) p.langs.push(extToLang[ext]);
+  }
+  return problems;
 }
 
 const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
@@ -184,8 +324,17 @@ class GitHubError extends Error {
 
 // The worker's side. `storage` is { get(keys), set(items), remove(keys) },
 // `fetch` the browser's fetch, `hasAccess()` whether github.com and
-// api.github.com may be reached.
-export function createGitHubSync({ storage, fetch, hasAccess = async () => true, clientId = GITHUB_CLIENT_ID, now = () => new Date(), log = () => {} }) {
+// api.github.com may be reached, `startBulk()` asks an open problem tab to
+// run Sync all and resolves to { ok, reason? }.
+export function createGitHubSync({
+  storage,
+  fetch,
+  hasAccess = async () => true,
+  startBulk = async () => ({ ok: false, reason: 'no-tab' }),
+  clientId = GITHUB_CLIENT_ID,
+  now = () => new Date(),
+  log = () => {},
+}) {
   let chain = Promise.resolve();
   const queued = (fn) => {
     const run = chain.then(fn);
@@ -194,14 +343,23 @@ export function createGitHubSync({ storage, fetch, hasAccess = async () => true,
   };
 
   async function read() {
-    const stored = (await storage.get([GITHUB_AUTH_KEY, GITHUB_PENDING_KEY, GITHUB_SYNC_KEY])) || {};
+    const stored = (await storage.get([GITHUB_AUTH_KEY, GITHUB_PENDING_KEY, GITHUB_SYNC_KEY, GITHUB_SYNCED_KEY, GITHUB_QUEUE_KEY, GITHUB_BULK_KEY])) || {};
     const auth = stored[GITHUB_AUTH_KEY];
+    const bulk = stored[GITHUB_BULK_KEY];
     return {
-      auth: auth && typeof auth === 'object' && typeof auth.token === 'string' && auth.token ? auth : null,
-      pending: stored[GITHUB_PENDING_KEY] && typeof stored[GITHUB_PENDING_KEY] === 'object' ? stored[GITHUB_PENDING_KEY] : null,
+      auth: isObject(auth) && typeof auth.token === 'string' && auth.token ? auth : null,
+      pending: isObject(stored[GITHUB_PENDING_KEY]) ? stored[GITHUB_PENDING_KEY] : null,
       sync: normalizeSyncSettings(stored[GITHUB_SYNC_KEY]),
+      synced: normalizeSynced(stored[GITHUB_SYNCED_KEY]),
+      queue: Array.isArray(stored[GITHUB_QUEUE_KEY]) ? stored[GITHUB_QUEUE_KEY].filter((q) => isObject(q) && isSlugName(q.slug) && Array.isArray(q.subs)) : [],
+      bulk: isObject(bulk) && Array.isArray(bulk.slugs) ? bulk : null,
     };
   }
+
+  const writeSync = async (patch) => {
+    const { sync } = await read();
+    await storage.set({ [GITHUB_SYNC_KEY]: { ...sync, ...patch } });
+  };
 
   async function oauth(path, params) {
     const response = await fetch(`https://github.com/login/${path}`, {
@@ -260,21 +418,108 @@ export function createGitHubSync({ storage, fetch, hasAccess = async () => true,
     return { status: response.status, body: data };
   }
 
-  async function state() {
-    const { auth, pending, sync } = await read();
+  const installUrl = () => `https://github.com/apps/${GITHUB_APP_SLUG}/installations/new`;
+
+  // A repo MyLeet can commit to: { name, id, private, branch } or null.
+  async function reachable(repo) {
+    const { body } = await gh(`/repos/${repo}`, { allow: [403, 404] });
+    if (!body || !isRepoName(body.full_name) || !Number.isSafeInteger(body.id)) return null;
+    if (body.permissions && body.permissions.push === false) return null;
+    return { name: body.full_name, id: body.id, private: body.private === true, branch: isBranchName(body.default_branch) ? body.default_branch : 'main' };
+  }
+
+  // The chosen repo, followed by id (a rename on GitHub is picked up here).
+  async function currentRepo() {
+    const { sync } = await read();
+    if (!sync.repo) throw new GitHubError('No repo chosen.', 400);
+    if (sync.repoId) {
+      const { body } = await gh(`/repositories/${sync.repoId}`, { allow: [403, 404] });
+      if (!body) throw new GitHubError(`MyLeet cannot reach ${sync.repo}. Give it access on GitHub.`, 404);
+      const info = { name: body.full_name, id: body.id, private: body.private === true, branch: isBranchName(body.default_branch) ? body.default_branch : 'main' };
+      if (info.name !== sync.repo || info.private !== sync.private) await writeSync({ repo: info.name, private: info.private });
+      return info;
+    }
+    const info = await reachable(sync.repo);
+    if (!info) throw new GitHubError(`MyLeet cannot reach ${sync.repo}. Give it access on GitHub.`, 404);
+    await writeSync({ repoId: info.id, private: info.private });
+    return info;
+  }
+
+  // Reads what a repo already holds, so its index and the unsynced count
+  // start right. A repo with no commits yet holds nothing.
+  async function scanRepo(info) {
+    const { body } = await gh(`/repos/${info.name}/git/trees/${encodePath(info.branch)}?recursive=1`, { allow: [404, 409] });
+    const paths = body && Array.isArray(body.tree) ? body.tree.map((t) => (t && typeof t.path === 'string' ? t.path : '')) : [];
+    return problemsFromPaths(paths);
+  }
+
+  async function adopt(info) {
+    const problems = await scanRepo(info).catch((err) => {
+      log(`could not read ${info.name}: ${err.message}`);
+      return {};
+    });
+    await writeSync({ repo: info.name, repoId: info.id, private: info.private, want: '', failed: null, lastCommit: null });
+    await storage.set({ [GITHUB_SYNCED_KEY]: { repoId: info.id, problems, skipped: [] }, [GITHUB_QUEUE_KEY]: [] });
+  }
+
+  async function solvedSlugs() {
+    const stored = (await storage.get([SOLVED_KEY])) || {};
+    return Object.keys(normalizeSolved(stored[SOLVED_KEY]));
+  }
+
+  async function unsyncedSlugs() {
+    const { synced } = await read();
+    const skipped = new Set(synced.skipped);
+    return (await solvedSlugs()).filter((slug) => !Object.hasOwn(synced.problems, slug) && !skipped.has(slug));
+  }
+
+  async function state({ refresh = false } = {}) {
+    if (refresh) await settle();
+    const { auth, pending, sync, synced, queue, bulk } = await read();
     const at = now().getTime();
+    const connected = Boolean(auth) && !auth.expired;
+    const unsynced = connected && sync.repo ? (await unsyncedSlugs()).length : 0;
+    const marks = {};
+    if (sync.repo) for (const [slug, p] of Object.entries(synced.problems)) marks[slug] = p.folder;
     return {
       ok: true,
       configured: Boolean(clientId),
-      appSlug: GITHUB_APP_SLUG,
       origins: GITHUB_ORIGINS,
-      connected: Boolean(auth) && !auth.expired,
+      installUrl: installUrl(),
+      defaultRepoName: DEFAULT_REPO_NAME,
+      connected,
       expired: Boolean(auth && auth.expired),
       login: auth ? auth.login || '' : '',
       avatarUrl: auth && typeof auth.avatarUrl === 'string' && auth.avatarUrl.startsWith('https://') ? auth.avatarUrl : '',
       pending: pending && Date.parse(pending.expiresAt) > at ? { userCode: pending.userCode, verificationUri: pending.verificationUri, expiresAt: pending.expiresAt } : null,
-      ...sync,
+      repo: sync.repo,
+      private: sync.private,
+      mode: sync.mode,
+      want: sync.want,
+      lastCommit: sync.lastCommit,
+      failed: sync.failed || (queue.length ? { at: queue[0].at, error: 'Waiting to retry.' } : null),
+      unsynced,
+      bulk: bulk && bulk.running ? { done: bulk.done, total: bulk.total } : null,
+      synced: marks,
     };
+  }
+
+  // Settings opened or came back into view: adopt a repo that was waiting
+  // for access, refresh the repo's name and visibility, retry failed commits.
+  async function settle() {
+    const { auth, sync } = await read();
+    if (!auth || auth.expired) return;
+    try {
+      if (sync.want) {
+        const info = await reachable(sync.want);
+        if (info) await adopt(info);
+      } else if (sync.repo) {
+        await currentRepo();
+      }
+    } catch (err) {
+      log(`GitHub: ${err.message}`);
+    }
+    await retryQueue();
   }
 
   async function connect() {
@@ -318,9 +563,19 @@ export function createGitHubSync({ storage, fetch, hasAccess = async () => true,
     try {
       const { body: user } = await gh('/user');
       const { auth } = await read();
-      await storage.set({ [GITHUB_AUTH_KEY]: { ...auth, login: text(user.login, 39), avatarUrl: text(user.avatar_url, 300) } });
+      await storage.set({ [GITHUB_AUTH_KEY]: { ...auth, login: text(user.login, 39), userId: Number.isSafeInteger(user.id) ? user.id : null, avatarUrl: text(user.avatar_url, 300) } });
     } catch (err) {
       log(`could not read the GitHub account: ${err.message}`);
+    }
+    // A repo chosen before (on this or another account) is checked again.
+    const { sync } = await read();
+    if (sync.repo) {
+      try {
+        const info = sync.repoId ? await currentRepo() : await reachable(sync.repo);
+        if (!info) await writeSync({ repo: '', repoId: null, private: null });
+      } catch {
+        await writeSync({ repo: '', repoId: null, private: null });
+      }
     }
     return { ok: true, done: true };
   }
@@ -331,36 +586,76 @@ export function createGitHubSync({ storage, fetch, hasAccess = async () => true,
   }
 
   async function disconnect() {
-    await storage.remove([GITHUB_AUTH_KEY, GITHUB_PENDING_KEY]);
-    const { sync } = await read();
-    await storage.set({ [GITHUB_SYNC_KEY]: { ...sync, enabled: false } });
+    await storage.remove([GITHUB_AUTH_KEY, GITHUB_PENDING_KEY, GITHUB_QUEUE_KEY, GITHUB_BULK_KEY]);
+    await writeSync({ want: '', failed: null });
     return { ok: true };
   }
 
+  // Every repo of theirs: the ones MyLeet can reach (ok) and their public
+  // ones it cannot reach yet, newest first.
   async function repos() {
+    const { auth } = await read();
     const { body } = await gh('/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member');
     const list = (Array.isArray(body) ? body : [])
       .filter((r) => r && isRepoName(r.full_name) && (!r.permissions || r.permissions.push))
-      .map((r) => ({ name: r.full_name, private: r.private === true, defaultBranch: isBranchName(r.default_branch) ? r.default_branch : 'main' }));
+      .map((r) => ({ name: r.full_name, ok: true, private: r.private === true }));
+    if (auth && auth.login) {
+      const { body: open } = await gh(`/users/${encodeURIComponent(auth.login)}/repos?per_page=100&sort=updated&type=owner`, { allow: [404] });
+      const known = new Set(list.map((r) => r.name.toLowerCase()));
+      for (const r of Array.isArray(open) ? open : []) {
+        if (r && isRepoName(r.full_name) && !known.has(r.full_name.toLowerCase())) list.push({ name: r.full_name, ok: false, private: r.private === true });
+      }
+    }
     return { ok: true, repos: list };
   }
 
-  async function set(message) {
-    const { sync } = await read();
-    const next = { ...sync };
-    if (typeof message.enabled === 'boolean') next.enabled = message.enabled;
-    if (message.repo !== undefined) {
-      if (message.repo !== '' && !isRepoName(message.repo)) return { ok: false, error: 'Not a repo name.' };
-      next.repo = message.repo;
+  // Commit to this repo from now on. One MyLeet cannot reach yet is kept as
+  // `want` and adopted once access is granted on GitHub (see settle()).
+  async function use(message) {
+    if (!isRepoName(message.repo)) return { ok: false, error: 'Not a repo name.' };
+    const info = await reachable(message.repo);
+    if (!info) {
+      await writeSync({ want: message.repo });
+      return { ok: false, needsAccess: true, installUrl: installUrl() };
     }
-    await storage.set({ [GITHUB_SYNC_KEY]: next });
-    return { ok: true };
+    await adopt(info);
+    return { ok: true, repo: info.name };
   }
 
-  // Whether an accepted submission should be read and sent here.
-  async function wantsUploads() {
+  async function create(message) {
+    const name = typeof message.name === 'string' ? message.name.trim() : '';
+    if (!isNewRepoName(name)) return { ok: false, error: 'Use letters, numbers, dots, dashes or underscores.' };
+    const { status, body } = await gh('/user/repos', {
+      method: 'POST',
+      body: { name, private: true, auto_init: true, description: 'My LeetCode submissions, saved by MyLeet.' },
+      allow: [422],
+    });
+    if (status === 422) return { ok: false, error: `You already have a repo named ${name}.` };
+    const full = body && isRepoName(body.full_name) ? body.full_name : '';
+    if (!full) return { ok: false, error: 'GitHub did not create the repo.' };
+    return use({ repo: full });
+  }
+
+  async function visibility(message) {
+    if (typeof message.private !== 'boolean') return { ok: false };
+    const info = await currentRepo();
+    const { body } = await gh(`/repos/${info.name}`, { method: 'PATCH', body: { private: message.private } });
+    const isPrivate = body ? body.private === true : message.private;
+    await writeSync({ private: isPrivate });
+    return { ok: true, private: isPrivate };
+  }
+
+  async function setMode(message) {
+    if (message.mode !== 'accepted' && message.mode !== 'all') return { ok: false };
+    await writeSync({ mode: message.mode });
+    return { ok: true, mode: message.mode };
+  }
+
+  // Whether a judged submission should be read and sent here.
+  async function wantsUploads({ accepted = true } = {}) {
     const { auth, sync } = await read();
-    return Boolean(auth && !auth.expired && sync.enabled && sync.repo);
+    if (!auth || auth.expired || !sync.repo) return false;
+    return accepted || sync.mode === 'all';
   }
 
   // Writes the files through the contents API, one request (and commit) each:
@@ -392,49 +687,168 @@ export function createGitHubSync({ storage, fetch, hasAccess = async () => true,
     return { url: commit.html_url || `https://github.com/${repo}/commit/${commit.sha}`, unchanged: false };
   }
 
+  // One commit for one problem's submissions, the root index included.
+  async function commitProblem(subs) {
+    const { sync, synced } = await read();
+    const info = await currentRepo();
+    const { folder, files, langs, best } = problemFiles(subs, sync.mode, now());
+    if (!files.length) return { ok: true, unchanged: true, url: '' };
+    const before = synced.repoId === info.id ? synced.problems : {};
+    const old = before[best.slug];
+    const entry = {
+      folder,
+      number: best.number,
+      title: best.title,
+      difficulty: best.difficulty,
+      langs: [...new Set([...(old ? old.langs : []), ...langs])],
+    };
+    const problems = { ...before, [best.slug]: entry };
+    const all = [...files, { path: 'README.md', content: renderIndex(problems) }];
+    const result = await commitFiles(info.name, info.branch, all, commitMessage(subs, Boolean(old)));
+    await storage.set({ [GITHUB_SYNCED_KEY]: { repoId: info.id, problems, skipped: synced.skipped.filter((s) => s !== best.slug) } });
+    const title = best.number ? `${best.number}. ${best.title}` : best.title;
+    if (!result.unchanged) await writeSync({ lastCommit: { at: now().toISOString(), title, url: result.url }, failed: null });
+    else await writeSync({ failed: null });
+    return { ok: true, ...result };
+  }
+
+  // `raws` are LeetCode's own submission details, kept as they came so a
+  // retry checks them again like the first try did.
+  async function enqueue(slug, raws, error) {
+    const { queue } = await read();
+    const rest = queue.filter((q) => q.slug !== slug);
+    const prior = queue.find((q) => q.slug === slug);
+    const merged = [...(prior ? prior.subs : []), ...raws].slice(-MAX_SUBS);
+    const next = [...rest, { slug, subs: merged, at: now().toISOString(), tries: prior ? (prior.tries || 0) + 1 : 1 }].slice(-MAX_QUEUE);
+    await storage.set({ [GITHUB_QUEUE_KEY]: next });
+    await writeSync({ failed: { at: now().toISOString(), error } });
+  }
+
+  // Commits what failed before; stops at the first one that fails again.
+  async function retryQueue() {
+    return queued(async () => {
+      const { queue } = await read();
+      for (const item of queue) {
+        const subs = item.subs.map(normalizeSubmission).filter(Boolean);
+        try {
+          if (subs.length) await commitProblem(subs);
+        } catch (err) {
+          log(`GitHub retry failed: ${err.message}`);
+          return false;
+        }
+        const { queue: left } = await read();
+        await storage.set({ [GITHUB_QUEUE_KEY]: left.filter((q) => q.slug !== item.slug) });
+      }
+      return true;
+    });
+  }
+
+  const failureText = (err) => (err.status === 404 ? err.message.replace(/^GitHub: /, '') : err.status === 401 ? 'GitHub sign-in expired. Connect again.' : err.message);
+
+  async function commitWithRetry(subs, raws) {
+    try {
+      const result = await commitProblem(subs);
+      retryQueue().catch(() => {});
+      return result;
+    } catch (err) {
+      const error = failureText(err);
+      log(`GitHub commit failed: ${err.message}`);
+      await enqueue(subs[0].slug, raws, error);
+      return { ok: false, error };
+    }
+  }
+
+  // A live submission from the problem page it was judged on.
   async function upload(raw, pageSlug) {
     const sub = normalizeSubmission(raw);
     if (!sub || sub.slug !== pageSlug) return { ok: false, error: 'Not a submission for this problem.' };
     return queued(async () => {
-      const { sync } = await read();
-      if (!(await wantsUploads())) return { ok: false, error: 'GitHub sync is off.' };
-      const title = sub.number ? `${sub.number}. ${sub.title}` : sub.title;
-      const record = (fields) => storage.set({ [GITHUB_SYNC_KEY]: { ...sync, lastUpload: { at: now().toISOString(), title, ...fields } } });
-      try {
-        const { body: info } = await gh(`/repos/${sync.repo}`);
-        const branch = isBranchName(info.default_branch) ? info.default_branch : 'main';
-        const files = solutionFiles(sub, now());
-        const existed = await gh(`/repos/${sync.repo}/contents/${encodePath(files[0].path)}?ref=${encodeURIComponent(branch)}`, { allow: [404, 409] });
-        const result = await commitFiles(sync.repo, branch, files, commitMessage(sub, Boolean(existed.body)));
-        await record({ ok: true, unchanged: result.unchanged, url: result.url, error: '' });
-        return { ok: true, ...result };
-      } catch (err) {
-        const error = err.status === 404 ? `MyLeet cannot see ${sync.repo}. Give it access on GitHub.` : err.message;
-        log(`GitHub upload failed: ${err.message}`);
-        await record({ ok: false, unchanged: false, url: '', error });
-        return { ok: false, error };
-      }
+      if (!(await wantsUploads({ accepted: sub.accepted }))) return { ok: false, error: 'GitHub sync is off.' };
+      return commitWithRetry([sub], [raw]);
     });
   }
 
-  async function handleMessage(message, { fromPage, pageSlug }) {
-    if (!message || typeof message !== 'object' || typeof message.type !== 'string' || !message.type.startsWith('lc-tutor:github-')) return undefined;
+  // ---- Sync all ----------------------------------------------------------
+  // Settings asks; the worker makes the list and an open problem tab (signed
+  // in to LeetCode) reads each problem's submissions, one problem at a time,
+  // pulling the next one with bulk-next. Stop ends the run after the problem
+  // being read.
+
+  async function syncAll() {
+    const { auth, sync, bulk } = await read();
+    if (!auth || auth.expired || !sync.repo) return { ok: false, reason: 'not-connected' };
+    if (bulk && bulk.running) return { ok: true };
+    await retryQueue();
+    const slugs = await unsyncedSlugs();
+    if (!slugs.length) return { ok: true, done: true };
+    await storage.set({ [GITHUB_BULK_KEY]: { running: true, slugs, index: 0, done: 0, total: slugs.length, at: now().toISOString() } });
+    const started = await startBulk().catch(() => ({ ok: false, reason: 'failed' }));
+    if (!started || started.ok !== true) {
+      await storage.remove([GITHUB_BULK_KEY]);
+      return { ok: false, reason: (started && started.reason) || 'failed' };
+    }
+    return { ok: true };
+  }
+
+  async function syncStop() {
+    const { bulk } = await read();
+    if (bulk) await storage.remove([GITHUB_BULK_KEY]);
+    return { ok: true };
+  }
+
+  async function bulkNext() {
+    const { bulk, sync } = await read();
+    if (!bulk || !bulk.running || bulk.index >= bulk.slugs.length) {
+      if (bulk) await storage.remove([GITHUB_BULK_KEY]);
+      return { ok: true, done: true };
+    }
+    return { ok: true, slug: bulk.slugs[bulk.index], mode: sync.mode };
+  }
+
+  async function bulkUpload(message) {
+    return queued(async () => {
+      const { bulk, synced } = await read();
+      if (!bulk || !bulk.running || bulk.slugs[bulk.index] !== message.slug) return { ok: false, error: 'Not the problem being synced.' };
+      const raws = (Array.isArray(message.submissions) ? message.submissions : []).slice(0, MAX_SUBS);
+      const subs = raws.map(normalizeSubmission).filter((s) => s && s.slug === message.slug);
+      let result = { ok: true, unchanged: true };
+      if (subs.length) result = await commitWithRetry(subs, raws);
+      else await storage.set({ [GITHUB_SYNCED_KEY]: { ...synced, skipped: [...new Set([...synced.skipped, message.slug])] } });
+      const { bulk: after } = await read();
+      if (after && after.running) await storage.set({ [GITHUB_BULK_KEY]: { ...after, index: after.index + 1, done: after.done + 1 } });
+      return result;
+    });
+  }
+
+  async function handleMessage(message, { fromPage, pageSlug, fromProblemTab = Boolean(pageSlug) }) {
+    if (!isObject(message) || typeof message.type !== 'string' || !message.type.startsWith('lc-tutor:github-')) return undefined;
     try {
-      if (message.type === 'lc-tutor:github-upload') return pageSlug ? await upload(message.submission, pageSlug) : { ok: false };
+      switch (message.type) {
+        case 'lc-tutor:github-upload': return pageSlug ? await upload(message.submission, pageSlug) : { ok: false };
+        case 'lc-tutor:github-wants': return fromProblemTab ? { ok: true, wants: await wantsUploads({ accepted: message.accepted !== false }) } : { ok: false };
+        case 'lc-tutor:github-bulk-next': return fromProblemTab ? await bulkNext() : { ok: false };
+        case 'lc-tutor:github-bulk-upload': return fromProblemTab && isSlugName(message.slug) ? await bulkUpload(message) : { ok: false };
+        default: break;
+      }
       if (!fromPage) return { ok: false };
       switch (message.type) {
-        case 'lc-tutor:github-state': return await state();
+        case 'lc-tutor:github-state': return await state({ refresh: message.refresh === true });
         case 'lc-tutor:github-connect': return await connect();
         case 'lc-tutor:github-poll': return await poll();
         case 'lc-tutor:github-cancel': return await cancel();
         case 'lc-tutor:github-disconnect': return await disconnect();
         case 'lc-tutor:github-repos': return await repos();
-        case 'lc-tutor:github-set': return await set(message);
+        case 'lc-tutor:github-use': return await use(message);
+        case 'lc-tutor:github-create': return await create(message);
+        case 'lc-tutor:github-visibility': return await visibility(message);
+        case 'lc-tutor:github-mode': return await setMode(message);
+        case 'lc-tutor:github-sync-all': return await syncAll();
+        case 'lc-tutor:github-sync-stop': return await syncStop();
         default: return { ok: false };
       }
     } catch (err) {
       log(`GitHub: ${err && err.message}`);
-      return { ok: false, error: err && err.status === 401 ? 'GitHub sign-in expired. Connect again.' : 'Could not reach GitHub.' };
+      return { ok: false, error: err && err.status === 401 ? 'GitHub sign-in expired. Connect again.' : err && err.status === 404 ? failureText(err) : 'Could not reach GitHub.' };
     }
   }
 

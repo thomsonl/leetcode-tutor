@@ -141,12 +141,28 @@
     return true;
   }
 
+  // A Submit the judge finished without accepting it (Wrong Answer, Time
+  // Limit Exceeded, ...): content.js commits it to GitHub only when the
+  // student chose "All" submissions in Settings.
+  function isJudgedSubmit(result) {
+    if (!result || typeof result !== "object" || result.state !== "SUCCESS") return false;
+    if (typeof result.task_name === "string" && /runcode/i.test(result.task_name)) return false;
+    return Number.isInteger(result.status_code) && result.status_code !== 10;
+  }
+
   function noteResult(id, slug, result) {
-    if (!id || !slug || reported.has(id) || !isAccepted(result)) return;
-    reported.add(id);
-    document.dispatchEvent(
-      new CustomEvent("leetcode-capture:submission-accepted", { detail: JSON.stringify({ submissionId: id, slug }) })
-    );
+    if (!id || !slug || reported.has(id)) return;
+    if (isAccepted(result)) {
+      reported.add(id);
+      document.dispatchEvent(
+        new CustomEvent("leetcode-capture:submission-accepted", { detail: JSON.stringify({ submissionId: id, slug }) })
+      );
+    } else if (isJudgedSubmit(result)) {
+      reported.add(id);
+      document.dispatchEvent(
+        new CustomEvent("leetcode-capture:submission-judged", { detail: JSON.stringify({ submissionId: id, slug }) })
+      );
+    }
   }
 
   function parseJson(text) {
