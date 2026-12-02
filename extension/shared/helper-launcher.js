@@ -188,7 +188,8 @@ export function createHelperLauncher({
         maybeSessionCheck();
       } else if (message.type === 'update-check' && message.update && host) {
         // The answer to an explicit check: what the registry said just now.
-        host = { ...host, update: message.update };
+        // `checkedAt` lets the options page tell this answer from an older one.
+        host = { ...host, update: { ...message.update, checkedAt: Date.now() } };
         emit();
         // The once-per-session check found a newer helper and the student has
         // not turned automatic updates off: install it now, before it is used.

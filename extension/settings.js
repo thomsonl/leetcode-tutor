@@ -31,6 +31,11 @@
   // The API type starts on no provider: picking one fills in the start of its keys, pasting a whole key picks it.
   const NO_PROVIDER = "-";
   const API_KEY_START = { anthropic: "sk-ant-", openai: "sk-", gemini: "AIza", grok: "xai-" };
+  // A key shown with its known start (which says whose it is) in the clear and every other character covered.
+  function maskKey(value) {
+    const start = Object.values(API_KEY_START).filter((p) => value.startsWith(p)).sort((a, b) => b.length - a.length)[0] || "";
+    return start + "\u2022".repeat(value.length - start.length);
+  }
   const ADD_TYPES = [
     ["subscription", "Subscription", ["claude", "chatgpt"]],
     ["api", "API", [NO_PROVIDER, "anthropic", "openai", "gemini", "grok"]],
@@ -463,6 +468,38 @@
     drawHelper();
   }
 
+  // "Check for updates" shows that it is working, then when it last checked: the helper answers a moment later
+  // (it asks the package registry), so the page asks the worker again until that answer arrives.
+  let updateChecking = 0; // when the press happened, while waiting for the answer
+  let updateCheckedAt = 0; // when the last answer arrived
+  let updateCheckFailed = false;
+  async function checkForUpdates() {
+    const started = Date.now();
+    updateChecking = started;
+    updateCheckFailed = false;
+    drawHelper();
+    try {
+      helperInfo = await api.runtime.sendMessage({ type: "lc-tutor:helper-update-check", want: true });
+    } catch {
+      // asked again below
+    }
+    let answeredAt = 0;
+    for (let waited = 0; waited < 20000 && !answeredAt; waited += 800) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      try {
+        helperInfo = await api.runtime.sendMessage({ type: "lc-tutor:helper-status", want: true });
+      } catch {
+        // keep waiting
+      }
+      const at = helperInfo && helperInfo.host && helperInfo.host.update && helperInfo.host.update.checkedAt;
+      if (at && at >= started) answeredAt = at;
+    }
+    updateChecking = 0;
+    if (answeredAt) updateCheckedAt = answeredAt;
+    else updateCheckFailed = true;
+    drawHelper();
+  }
+
   // The helper's version, and what to do about a newer one. The helper keeps
   // itself up to date when it is not in use (helper/update.js); this is where a
   // student sees that, updates right away, or turns it off.
@@ -484,14 +521,17 @@
     }
     const result = helperInfo.updateResult;
     let line = update.newer ? `Version ${update.current}. ${update.latest} is available.` : `Version ${update.current}, up to date.`;
-    if (helperInfo.updating) line = `Updating to ${update.latest}...`;
+    if (updateChecking) line = "Checking for updates...";
+    else if (helperInfo.updating) line = `Updating to ${update.latest}...`;
     else if (result && result.ok) line = `Updated to ${result.version || update.latest}.`;
     else if (result && !result.ok) line = `Could not update: ${result.error || "it failed"}.`;
+    else if (updateCheckFailed) line = "Could not check for updates. Try again in a moment.";
+    else if (updateCheckedAt) line += ` Checked ${new Date(updateCheckedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`;
     const actions = h("div", { class: "helper-buttons" });
     if (update.newer && !helperInfo.updating) {
       actions.appendChild(h("button", { type: "button", id: "helper-update", class: "btn", text: "Update now", onclick: () => helperUpdateCall("lc-tutor:helper-update") }));
     }
-    actions.appendChild(h("button", { type: "button", id: "helper-update-check", class: "btn", text: "Check for updates", disabled: Boolean(helperInfo.updating), onclick: () => helperUpdateCall("lc-tutor:helper-update-check") }));
+    actions.appendChild(h("button", { type: "button", id: "helper-update-check", class: "btn", text: updateChecking ? "Checking..." : "Check for updates", disabled: Boolean(helperInfo.updating || updateChecking), onclick: checkForUpdates }));
     const auto = toggle("helper-auto-update", "Update automatically", "", update.auto);
     auto.querySelector("input").addEventListener("change", (e) => helperUpdateCall("lc-tutor:helper-auto-update", { enabled: e.target.checked }));
     box.append(h("div", { class: "helper-row" }, h("p", { class: "hint", id: "helper-version-line", text: line }), actions), auto);
@@ -1621,8 +1661,10 @@
     // a key with no known prefix leaves the choice as it was, and is never tried against another provider.
     let keyRow = null;
     if (addType === "api") {
+      const shown = h("span", { class: "key-shown", "aria-hidden": "true", text: maskKey(addKey) });
       const keyInput = h("input", {
-        type: "password",
+        type: "text",
+        class: "key-input",
         id: "add-apikey",
         autocomplete: "off",
         spellcheck: "false",
@@ -1630,6 +1672,7 @@
         value: addKey,
         oninput: () => {
           addKey = keyInput.value;
+          shown.textContent = maskKey(addKey);
           const found = detectApiProvider(addKey);
           if (found && found !== addProvider) {
             addProvider = found;
@@ -1642,7 +1685,7 @@
           renderSignInLight();
         },
       });
-      keyRow = h("div", { class: "field wide" }, h("label", { for: "add-apikey", text: "API key" }), keyInput);
+      keyRow = h("div", { class: "field wide" }, h("label", { for: "add-apikey", text: "API key" }), h("div", { class: "masked-key" }, keyInput, shown));
     }
     let model;
     if (eff === NO_PROVIDER) {

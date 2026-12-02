@@ -305,3 +305,11 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 
 /* The page keeps the same width whether or not a tab is tall enough to scroll. */
 html { scrollbar-gutter: stable; }
+
+/* The add row's API key: the real text is invisible and a layer on top shows its known start and covers the rest.
+   Both use one monospace font so each covered character sits exactly over the one typed. */
+.masked-key { position: relative; }
+.masked-key .key-input { color: transparent; caret-color: var(--text); font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; }
+.masked-key .key-input::placeholder { font-family: inherit; color: var(--muted); }
+.masked-key .key-input::selection { background: color-mix(in srgb, var(--text) 25%, transparent); }
+.masked-key .key-shown { position: absolute; inset: 1px 11px; display: flex; align-items: center; overflow: hidden; white-space: pre; pointer-events: none; color: var(--text); font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; }

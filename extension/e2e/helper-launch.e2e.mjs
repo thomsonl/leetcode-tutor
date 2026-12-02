@@ -322,6 +322,11 @@ try {
     const line = await options.eval(`document.getElementById('helper-version-line').textContent`);
     check(/^Version \d+\.\d+\.\d+/.test(line), `version line: ${line}`);
     check(!(await options.eval(`document.querySelector('#helper-body').textContent.includes('too old')`)), 'this helper is not called too old');
+    // Pressing "Check for updates" shows at once that it is working, then when it checked (or that it could not).
+    await options.eval(`document.getElementById('helper-update-check').click()`);
+    const busy = await options.eval(`({ button: document.getElementById('helper-update-check').textContent, disabled: document.getElementById('helper-update-check').disabled, line: document.getElementById('helper-version-line').textContent })`);
+    check(busy.button === 'Checking...' && busy.disabled && busy.line === 'Checking for updates...', `while checking: ${JSON.stringify(busy)}`);
+    await options.waitFor(`/Checked \\d|Could not check/.test(document.getElementById('helper-version-line').textContent) && document.getElementById('helper-update-check').textContent === 'Check for updates'`, { what: 'the check to finish', timeout: 30000 });
     check(await options.eval(`document.getElementById('helper-auto-update').checked`), 'automatic update is on by default');
     check(JSON.parse(fs.readFileSync(configFile, 'utf8')).autoUpdate === true, 'the installer wrote the default');
     await options.eval(`document.getElementById('helper-auto-update').click()`);
