@@ -343,6 +343,20 @@ await scenario('a refused save shows the reason, marks the offending field and l
   assert.notEqual(await page.eval(`(document.activeElement || {}).type`), 'radio', 'focus is not pulled away from what is being typed');
 });
 
+await scenario('a refused save names the setting the way the page labels it, with grouped numbers', companion({ stored: applyPatch(emptySettings(), { provider: 'local', providers: { local: { model: 'qwen3:8b' } } }), saveError: { message: 'contextTokens must be a whole number between 1024 and 2000000', field: 'contextTokens' } }), async (page) => {
+  await leave(page, '#autoClearContext');
+  await page.waitFor(`document.getElementById('save-result').textContent.startsWith('Not saved')`);
+  assert.equal(await text(page, '#save-result'), 'Not saved. Context window (tokens) must be a whole number between 1,024 and 2,000,000');
+});
+
+await scenario('browser runtime: a server address without http:// is refused under its label, Server URL', null, async (page) => {
+  await startLocal(page);
+  await page.type('#local-baseUrl', 'ftp://localhost:11434/v1');
+  await pickLocalModel(page, 'llama3.2');
+  await page.waitFor(`document.getElementById('save-result').textContent.startsWith('Not saved')`, { what: 'the refusal' });
+  assert.equal(await text(page, '#save-result'), 'Not saved. Server URL must start with http:// or https://');
+});
+
 await scenario('a failing connection test is reported as an error, not as success', companion({ testResult: { ok: false, message: 'ChatGPT sign-in: not logged in. Run "codex login".' } }), async (page) => {
   await useProvider(page, 'chatgpt');
   assert.doesNotMatch(await text(page, '#providers'), /Experimental/);

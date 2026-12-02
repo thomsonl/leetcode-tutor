@@ -2064,10 +2064,29 @@
     if (!inBrowser) refreshAttention();
   }
 
+  // A validation message names the setting the way the code does
+  // ("baseUrl must be a full URL ..."); the student reads it the way the
+  // page labels it ("Server URL must be a full URL ..."), with long numbers
+  // grouped (2,000,000).
+  const ERROR_FIELD_LABELS = {
+    ...FIELD_LABELS,
+    localMaxHistoryTurns: "Exchanges a local model remembers",
+    autoClearContext: "Start fresh on each problem",
+  };
+  function readableError(error) {
+    let text = String((error && error.message) || "Something went wrong.");
+    const field = error && error.field;
+    if (field && Object.prototype.hasOwnProperty.call(ERROR_FIELD_LABELS, field) && text.startsWith(`${field} `)) {
+      text = `${ERROR_FIELD_LABELS[field]}${text.slice(field.length)}`;
+    }
+    text = text.replace(/\bbetween (\d+) and (\d+)\b/, (_, a, b) => `between ${Number(a).toLocaleString("en-US")} and ${Number(b).toLocaleString("en-US")}`);
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
   function failSave(error) {
     // Not saved, and the form keeps what was entered: fixing the field saves
     // again. Focus is not moved, since the student may be typing elsewhere.
-    showResult("save-result", "error", `Not saved. ${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}`);
+    showResult("save-result", "error", `Not saved. ${readableError(error)}`);
     const target = error.field === "model" ? $(`profile-${draftActive}-radio`) : error.field ? $(`${selected}-${error.field}`) : null;
     if (target) target.setAttribute("aria-invalid", "true");
     // A removal the helper refused leaves the key as it was.
