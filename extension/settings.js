@@ -953,28 +953,75 @@
   // newest model of the tier when used (shared/model-aliases.js). "Other"
   // types an exact model name. The Claude and ChatGPT subscriptions can also
   // leave the choice to their own default; the API key needs a model.
-  const CLAUDE_PRESETS = [
-    ["", "Default"],
-    ["sonnet", "Sonnet"],
-    ["opus", "Opus"],
-    ["haiku", "Haiku"],
-  ];
-  // The Anthropic API takes an exact model name. These are what it offers by default; the first is the default
-  // the worker uses, and "Other" types any other name.
-  // Shown by the family and version like the other providers' models; the exact name is what is saved and sent.
-  // (The same naming as shared/profiles.js's claudeApiName.)
+  // <names-sync> How every provider's models are named: the model's name and version ("Opus 5.5", "Sol 6.2",
+  // "Flash 3.8", "Grok 4.7"). The exact id is what is saved and sent. Keep this block the same as the naming in
+  // shared/profiles.js and shared/model-aliases.js (model-aliases.test.mjs compares them).
+  // The Claude subscription's aliases always mean the newest of their kind; they are named with the version that is
+  // newest in this release, as the API's models are.
+  const CLAUDE_LATEST = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
+  const titleWords = (text) => text.split("-").filter((w) => w && !/^\d{4}$/.test(w)).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("-");
   function claudeApiName(model) {
     const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)-(\d+)$/.exec(String(model));
     return m ? `${m[1].charAt(0).toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : model;
   }
+  function geminiName(model) {
+    const m = /^gemini-(\d+(?:\.\d+)*)-([a-z]+(?:-[a-z]+)*?)(-preview)?$/.exec(String(model));
+    return m ? `${titleWords(m[2])} ${m[1]}${m[3] ? " Preview" : ""}` : model;
+  }
+  function grokName(model) {
+    const m = /^grok-(\d+(?:\.\d+)*)((?:-[a-z0-9]+)*)$/.exec(String(model));
+    if (!m) return model;
+    const rest = m[2].split("-").filter((w) => w && !/^\d{4}$/.test(w)).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+    return `Grok ${m[1]}${rest ? ` ${rest}` : ""}`;
+  }
+  const FALLBACK_NEWEST = { sol: "gpt-6.2-sol", astra: "gpt-6.2-astra", terra: "gpt-6.1-terra", luna: "gpt-6-luna" };
+  const tierLabel = (tier) => (tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : "");
+  function parseModelId(id) {
+    const m = typeof id === "string" ? /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/.exec(id) : null;
+    return m ? { version: m[1].split(".").map(Number), tier: m[2] } : null;
+  }
+  function newestInTier(tier, ids) {
+    let best = null;
+    for (const id of ids || []) {
+      const p = parseModelId(id);
+      if (!p || p.tier !== tier) continue;
+      const q = best && parseModelId(best);
+      let newer = !q;
+      for (let k = 0; q && k < Math.max(p.version.length, q.version.length); k += 1) {
+        if ((p.version[k] || 0) !== (q.version[k] || 0)) {
+          newer = (p.version[k] || 0) > (q.version[k] || 0);
+          break;
+        }
+      }
+      if (newer) best = id;
+    }
+    return best;
+  }
+  function openaiModelName(model, ids) {
+    const exact = parseModelId(model);
+    if (exact) return `${tierLabel(exact.tier)} ${exact.version.join(".")}`;
+    const tier = typeof model === "string" && /^[a-z]+$/.test(model) ? model : null;
+    if (!tier) return model;
+    const newest = parseModelId((ids && newestInTier(tier, ids)) || FALLBACK_NEWEST[tier]);
+    return newest ? `${tierLabel(tier)} ${newest.version.join(".")}` : tierLabel(tier);
+  }
+  // </names-sync>
+
+  const CLAUDE_PRESETS = [["", "Default"], ...Object.entries(CLAUDE_LATEST).map(([alias, id]) => [alias, claudeApiName(id)])];
+  // The Anthropic API takes an exact model name. These are what it offers by default; the first is the default
+  // the worker uses, and "Other" types any other name.
   const ANTHROPIC_PRESETS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"].map((id) => [id, claudeApiName(id)]);
+  // What Gemini and Grok offer by default (from their docs), shown until the key's own live list replaces them.
+  const BUILT_IN_MODELS = {
+    gemini: ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview"],
+    grok: ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"],
+  };
   // Only shown until a live list is read (no key yet, no helper, offline).
   const FALLBACK_TIERS = ["sol", "astra", "terra", "luna"];
   const liveTiers = {}; // provider -> the tiers its live model list has
+  const liveIds = {}; // provider -> the model ids that list has (for the versions the tiers mean)
   const apiModels = {}; // provider -> the model names its API lists for the key typed in the add row
   const tiersAskedAt = {}; // provider -> when the list was last asked for
-
-  const tierLabel = (tier) => tier.charAt(0).toUpperCase() + tier.slice(1);
 
   // The tiers in a list of model IDs (gpt-<version>-<tier>), the ones with the
   // newest models first. Same rule as shared/model-aliases.js's tiersFrom.
@@ -998,12 +1045,14 @@
     if (provider === "claude") return CLAUDE_PRESETS;
     if (provider === "anthropic") return ANTHROPIC_PRESETS;
     if (provider === "gemini" || provider === "grok") {
-      return apiModels[provider] && apiModels[provider].length ? apiModels[provider].map((n) => [n, n]) : [["", "Models load once the key is added"]];
+      const names = apiModels[provider] && apiModels[provider].length ? apiModels[provider] : BUILT_IN_MODELS[provider];
+      return names.map((n) => [n, modelName(provider, n)]);
     }
     if (provider !== "chatgpt" && provider !== "openai") return null;
     // Both name their models the same way, so either's list tells the tiers.
     const tiers = liveTiers[provider] || liveTiers.chatgpt || liveTiers.openai || FALLBACK_TIERS;
-    const list = tiers.map((tier) => [tier, tierLabel(tier)]);
+    const ids = liveIds[provider] || liveIds.chatgpt || liveIds.openai || null;
+    const list = tiers.map((tier) => [tier, openaiModelName(tier, ids)]);
     return provider === "chatgpt" ? [["", "Default"], ...list] : list;
   }
 
@@ -1042,6 +1091,7 @@
     const tiers = tiersFrom(ids);
     if (!tiers.length) return;
     liveTiers[provider] = tiers;
+    liveIds[provider] = ids;
     if (addOpen || draftProfiles.length === 0) renderAddRow();
   }
 
@@ -1348,10 +1398,12 @@
   // A Claude alias is shown by its friendly name (the dropdown's), as the
   // Tutor tab's menu shows it (shared/profiles.js keeps the same names).
   function modelName(provider, model) {
-    if ((provider === "openai" || provider === "chatgpt") && /^[a-z]+$/.test(model)) return tierLabel(model);
+    if (provider === "openai" || provider === "chatgpt") return openaiModelName(model, liveIds[provider] || liveIds.chatgpt || liveIds.openai || null);
+    if (provider === "gemini") return geminiName(model);
+    if (provider === "grok") return grokName(model);
     if (provider === "anthropic") return claudeApiName(model);
-    const preset = provider === "claude" ? CLAUDE_PRESETS.find(([v]) => v && v === model) : null;
-    return preset ? preset[1] : model;
+    if (provider === "claude") return claudeApiName(CLAUDE_LATEST[model] || model);
+    return model;
   }
 
   function profileName(profile) {

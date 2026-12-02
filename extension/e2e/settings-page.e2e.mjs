@@ -812,12 +812,12 @@ await scenario('models card: subscription models are kept by the helper too, and
   stored: applyPatch(emptySettings(), { provider: 'claude', providers: { claude: { model: 'claude-haiku-5-5' } } }),
 }), async (page) => {
   let rows = await profileRows(page);
-  assert.deepEqual(rows.map((r) => [r.name, r.isDefault]), [['claude-haiku-5-5', true]], 'the old setting is one default model');
+  assert.deepEqual(rows.map((r) => [r.name, r.isDefault]), [['Haiku 5.5', true]], 'the old setting is one default model');
   await openAdd(page);
   await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('claude'); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = 'claude'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Default', 'Sonnet', 'Opus', 'Haiku', 'Other (type a name)...'], 'the Claude subscription offers its models in a dropdown');
+  assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Default', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5', 'Other (type a name)...'], 'the Claude subscription offers its models in a dropdown');
   await page.eval(`(() => { const s = document.getElementById('add-model'); s.value = 'sonnet'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await page.type('#add-label', 'Sonnet');
+  await page.type('#add-label', 'Sonnet 5.5');
   await page.click('#add-profile-button');
   await openAdd(page);
   await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('local'); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = 'local'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -826,7 +826,7 @@ await scenario('models card: subscription models are kept by the helper too, and
   await page.type('#add-model', 'llama3.2');
   await page.click('#add-profile-button');
   rows = await profileRows(page);
-  assert.deepEqual(rows.map((r) => r.name), ['claude-haiku-5-5', 'Sonnet', 'llama3.2']);
+  assert.deepEqual(rows.map((r) => r.name), ['Haiku 5.5', 'Sonnet 5.5', 'llama3.2']);
   assert.equal(rows[1].meta, 'Claude subscription', 'the model name is not repeated when it is the row name');
   assert.equal(rows[2].meta, 'Local model');
   // The adds saved themselves (two quick ones in one save) and the last one,
@@ -844,8 +844,8 @@ await scenario('the Claude subscription: a saved alias is shown by its friendly 
   stored: applyPatch(emptySettings(), { provider: 'claude', providers: { claude: { model: 'opus' } } }),
 }), async (page) => {
   assert.equal(await page.eval(`document.getElementById('claude-model')`), null, 'the rows are where a model is chosen');
-  assert.equal(await text(page, '#connection-text'), 'Tutor running: Claude subscription, Opus', 'the header names the alias as the add dropdown does');
-  assert.equal((await profileRows(page))[0].name, 'Opus');
+  assert.equal(await text(page, '#connection-text'), 'Tutor running: Claude subscription, Opus 5.5', 'the header names the alias as the add dropdown does');
+  assert.equal((await profileRows(page))[0].name, 'Opus 5.5');
   await page.screenshot(path.join(shots, 'claude-model-dark.png'), { scheme: 'dark' });
 });
 
@@ -854,17 +854,17 @@ await scenario('the ChatGPT dropdown lists the tiers of the live model list, inc
 }), async (page) => {
   await openAdd(page);
   await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')('chatgpt'); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = 'chatgpt'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await page.waitFor(`[...document.getElementById('add-model').options].some((o) => o.textContent === 'Zenith')`, { what: 'the live tiers', timeout: 15000 });
-  assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Default', 'Zenith', 'Astra', 'Sol', 'Terra', 'Luna', 'Other (type a name)...']);
+  await page.waitFor(`[...document.getElementById('add-model').options].some((o) => o.textContent === 'Zenith 9')`, { what: 'the live tiers', timeout: 15000 });
+  assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Default', 'Zenith 9', 'Astra 6.2', 'Sol 6.2', 'Terra 6.1', 'Luna 6', 'Other (type a name)...']);
   assert.equal(lastCall(page, 'models').body.params.provider, 'chatgpt');
   // The OpenAI key's dropdown names the same tiers.
   await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.type('#add-apikey', 'sk-e2e-open-ai-key-00000000');
-  assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Zenith', 'Astra', 'Sol', 'Terra', 'Luna', 'Other (type a name)...']);
+  assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Zenith 9', 'Astra 6.2', 'Sol 6.2', 'Terra 6.1', 'Luna 6', 'Other (type a name)...']);
   // A tier chosen is saved as the tier (the newest of it is found when it runs), named plainly.
   await page.eval(`(() => { const s = document.getElementById('add-model'); s.value = 'zenith'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.click('#add-profile-button');
-  assert.equal((await profileRows(page)).find((r) => r.isDefault).name, 'Zenith');
+  assert.equal((await profileRows(page)).find((r) => r.isDefault).name, 'Zenith 9');
 });
 
 await scenario('a subscription shows a light for whether the helper is signed in to that provider, and no sign-in text', companion({ signedIn: { claude: true, chatgpt: false } }), async (page) => {
@@ -890,10 +890,13 @@ await scenario('API type starts on no provider, picking one fills in the start o
   await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'gemini'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   assert.equal((await state()).key, 'AIza', 'the start of a Gemini key is filled in');
   assert.equal(await page.eval(`document.getElementById('add-model').tagName`), 'SELECT', 'the model is a dropdown even before its list loads');
+  assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Carbon 4', 'Neon 4', 'Hydrogen 4', 'Argon 4', 'Flash 3.8', 'Flash-Lite 3.5', 'Pro 3.1 Preview', 'Other (type a name)...'], 'Gemini offers its models before any live list');
   await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'anthropic'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   assert.equal((await state()).key, 'sk-ant-', 'another provider replaces the start');
   await page.type('#add-apikey', 'xai-AbCdEf1234567890AbCdEf');
   assert.equal((await state()).provider, 'grok', 'a whole key of another provider switches the provider');
+  assert.deepEqual(await page.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`), ['Grok 4.7', 'Grok 4.6', 'Grok 4.5', 'Grok 4.3', 'Other (type a name)...'], 'Grok offers its models before any live list');
+  await page.eval(`(() => { const m = document.getElementById('add-model'); m.value = '__other__'; m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.click('#add-profile-button');
   assert.match(await text(page, '#profiles-note'), /Choose a model/);
   await page.eval(`(() => { const s = document.getElementById('add-provider'); s.value = 'openai'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);

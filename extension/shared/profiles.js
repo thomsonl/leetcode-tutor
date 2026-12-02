@@ -14,7 +14,7 @@
 //
 // Pure JavaScript with no Node API (extension/shared.test.js checks that).
 
-import { canonicalModel, tierLabel, tierOf } from './model-aliases.js';
+import { canonicalModel, openaiModelName, tierLabel, tierOf } from './model-aliases.js';
 
 export const PROFILE_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const MAX_PROFILES = 30;
@@ -102,22 +102,41 @@ export function migrateProfiles({ profiles, activeProfile, provider, model }) {
 }
 
 // The Claude subscription's models are Claude Code aliases that always mean
-// the newest of that kind, named as the options page's dropdown names them.
-export const CLAUDE_ALIAS_NAMES = { sonnet: 'Sonnet', opus: 'Opus', haiku: 'Haiku' };
+// the newest of that kind; they are shown with the version that is newest in this release.
+export const CLAUDE_LATEST = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
 
 // The name of a model as people read it: the friendly name of a Claude alias,
 // the tier of an OpenAI model ("luna" -> "Luna", whatever tiers exist), else
 // the model as saved.
 // A Claude API model id as people read it, the way the other providers' models are named ("claude-opus-5-5" ->
 // "Opus 5.5"). An id that does not look like that is left as it is.
+// Gemini and Grok ids the same way: "gemini-3.8-flash" -> "Flash 3.8", "gemini-4-carbon" -> "Carbon 4",
+// "gemini-3.1-pro-preview" -> "Pro 3.1 Preview", "grok-4.7" -> "Grok 4.7". Other ids stay as they are.
+const titleWords = (text) => text.split('-').filter((w) => w && !/^\d{4}$/.test(w)).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-');
+export function geminiName(model) {
+  const m = /^gemini-(\d+(?:\.\d+)*)-([a-z]+(?:-[a-z]+)*?)(-preview)?$/.exec(String(model));
+  return m ? `${titleWords(m[2])} ${m[1]}${m[3] ? ' Preview' : ''}` : model;
+}
+export function grokName(model) {
+  const m = /^grok-(\d+(?:\.\d+)*)((?:-[a-z0-9]+)*)$/.exec(String(model));
+  if (!m) return model;
+  const rest = m[2].split('-').filter((w) => w && !/^\d{4}$/.test(w)).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  return `Grok ${m[1]}${rest ? ` ${rest}` : ''}`;
+}
+
 export function claudeApiName(model) {
   const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)-(\d+)$/.exec(String(model));
   return m ? `${m[1].charAt(0).toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : model;
 }
 
 export function modelName(provider, model) {
-  if (provider === 'claude' && Object.prototype.hasOwnProperty.call(CLAUDE_ALIAS_NAMES, model)) return CLAUDE_ALIAS_NAMES[model];
-  if ((provider === 'openai' || provider === 'chatgpt') && tierOf(model)) return tierLabel(tierOf(model));
+  // Every Claude model, on the subscription or the API, reads family and version ("Opus 5.5"); an alias is named by
+  // the newest version it means in this release.
+  if (provider === 'claude' && Object.prototype.hasOwnProperty.call(CLAUDE_LATEST, model)) return claudeApiName(CLAUDE_LATEST[model]);
+  if (provider === 'claude') return claudeApiName(model);
+  if (provider === 'openai' || provider === 'chatgpt') return openaiModelName(model);
+  if (provider === 'gemini') return geminiName(model);
+  if (provider === 'grok') return grokName(model);
   if (provider === 'anthropic') return claudeApiName(model);
   return model;
 }

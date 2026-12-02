@@ -481,7 +481,7 @@ export function createTutorService({
         }
       }
       // Gemini lists "models/gemini-..." (and embedding and other models); Grok lists its image models too.
-      if (id === 'gemini') names = names.map((n) => String(n).replace(/^models\//, '')).filter((n) => /^gemini/.test(n));
+      if (id === 'gemini') names = names.map((n) => String(n).replace(/^models\//, '')).filter((n) => /^gemini/.test(n) && !/embed|image|tts|audio|live|veo|imagen|robotics/.test(n));
       if (id === 'grok') names = names.filter((n) => /^grok/.test(String(n)));
       return { models: [...new Set(names.filter((n) => typeof n === 'string' && n))].sort().slice(0, MAX_MODELS) };
     } catch (err) {

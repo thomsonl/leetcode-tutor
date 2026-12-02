@@ -325,7 +325,7 @@ try {
     await options.eval(`(() => { const p = document.getElementById('add-type') || (document.getElementById('add-toggle').click(), document.getElementById('add-type')); p.value = 'api'; p.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await options.type('#add-apikey', 'sk-e2e0000000000000000000');
     const names = await options.eval(`[...document.getElementById('add-model').options].map((o) => o.textContent)`);
-    check(JSON.stringify(names) === JSON.stringify(['Sol', 'Astra', 'Terra', 'Luna', 'Other (type a name)...']), `OpenAI models: ${JSON.stringify(names)}`);
+    check(JSON.stringify(names) === JSON.stringify(['Sol 6.2', 'Astra 6.2', 'Terra 6.1', 'Luna 6', 'Other (type a name)...']), `OpenAI models: ${JSON.stringify(names)}`);
     const providers = await options.eval(`[...document.getElementById('add-type').options].map((o) => o.textContent)`);
     check(JSON.stringify(providers) === JSON.stringify(['Subscription', 'API', 'Local']), `types: ${JSON.stringify(providers)}`);
   });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FALLBACK_NEWEST, FALLBACK_TIERS, canonicalModel, createOpenAIResolver, idsFromCodexCatalog, newestInTier, parseModelId, resolveFromIds, tierLabel, tierOf, tiersFrom } from './shared/model-aliases.js';
-import { claudeApiName, cleanProfile, modelName } from './shared/profiles.js';
+import { FALLBACK_NEWEST, FALLBACK_TIERS, canonicalModel, createOpenAIResolver, idsFromCodexCatalog, newestInTier, openaiModelName, parseModelId, resolveFromIds, tierLabel, tierOf, tiersFrom } from './shared/model-aliases.js';
+import { CLAUDE_LATEST, claudeApiName, cleanProfile, geminiName, grokName, modelName } from './shared/profiles.js';
 import { PROVIDERS } from './shared/providers.js';
 
 test('a plain gpt-<version>-<tier> id is understood; snapshots, variants and other names are not', () => {
@@ -55,11 +55,11 @@ test('the exact IDs this extension once offered are saved as their tier; any oth
   assert.equal(cleanProfile({ id: 'local-1', provider: 'local', model: 'gpt-6-luna', label: null }, PROVIDERS).model, 'gpt-6-luna');
 });
 
-test('a tier is named by its label whatever the tier, an exact model by itself', () => {
-  assert.equal(modelName('chatgpt', 'luna'), 'Luna');
+test('a tier is named with its newest known version, an exact model by its own', () => {
+  assert.equal(modelName('chatgpt', 'luna'), 'Luna 6');
   assert.equal(modelName('openai', 'zenith'), 'Zenith');
-  assert.equal(modelName('openai', 'gpt-6.1-sol'), 'gpt-6.1-sol');
-  assert.equal(modelName('claude', 'opus'), 'Opus');
+  assert.equal(modelName('openai', 'gpt-6.1-sol'), 'Sol 6.1');
+  assert.equal(modelName('claude', 'opus'), 'Opus 5.5');
   assert.equal(modelName('local', 'luna'), 'luna');
 });
 
@@ -138,4 +138,41 @@ test('a Claude API model is named by family and version, like the other provider
   assert.equal(modelName('anthropic', 'claude-sonnet-5-5'), 'Sonnet 5.5');
   assert.equal(claudeApiName('claude-3-5-sonnet-20241022'), 'claude-3-5-sonnet-20241022', 'an id that does not look like that stays as it is');
   assert.equal(modelName('openai', 'claude-opus-5-5'), 'claude-opus-5-5', 'only the Claude API is renamed');
+});
+
+test('Gemini, Grok and OpenAI models read name and version, like the Claude ones', () => {
+  assert.equal(geminiName('gemini-3.8-flash'), 'Flash 3.8');
+  assert.equal(geminiName('gemini-4-carbon'), 'Carbon 4');
+  assert.equal(geminiName('gemini-3.5-flash-lite'), 'Flash-Lite 3.5');
+  assert.equal(geminiName('gemini-3.1-pro-preview'), 'Pro 3.1 Preview');
+  assert.equal(geminiName('gemini-pro-latest'), 'gemini-pro-latest', 'an id that does not look like that stays as it is');
+  assert.equal(grokName('grok-4.7'), 'Grok 4.7');
+  assert.equal(grokName('grok-4.20-0309-reasoning'), 'Grok 4.20 Reasoning');
+  assert.equal(grokName('grok-4.20-multi-agent-0309'), 'Grok 4.20 Multi Agent');
+  assert.equal(openaiModelName('sol'), 'Sol 6.2', 'a tier shows the newest version this release knows');
+  assert.equal(openaiModelName('sol', ['gpt-6.3-sol', 'gpt-6.2-sol']), 'Sol 6.3', 'or the newest in the live list');
+  assert.equal(openaiModelName('gpt-6.1-terra'), 'Terra 6.1');
+  assert.equal(openaiModelName('zenith'), 'Zenith', 'a tier with no known version has only its name');
+  assert.equal(openaiModelName('o3'), 'o3');
+  assert.equal(modelName('gemini', 'gemini-3.8-flash'), 'Flash 3.8');
+  assert.equal(modelName('grok', 'grok-4.7'), 'Grok 4.7');
+  assert.equal(modelName('chatgpt', 'luna'), 'Luna 6');
+});
+
+test('the options page names models exactly as the shared modules do', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('./settings.js', import.meta.url), 'utf8');
+  const block = /<names-sync>[^\n]*\n([\s\S]*?)\/\/ <\/names-sync>/.exec(source);
+  assert.ok(block, 'the names block is not in settings.js');
+  const page = Function(`${block[1]}; return { CLAUDE_LATEST, claudeApiName, geminiName, grokName, openaiModelName };`)();
+  assert.deepEqual(page.CLAUDE_LATEST, CLAUDE_LATEST);
+  const samples = ['claude-opus-5-5', 'claude-fable-5-2', 'claude-3-5-sonnet-20241022', 'gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-pro-latest', 'grok-4.7', 'grok-4.20-0309-reasoning', 'sol', 'luna', 'zenith', 'gpt-6.2-sol', 'gpt-6-luna', 'o3'];
+  const live = ['gpt-6.3-sol', 'gpt-6.2-sol', 'gpt-9-zenith'];
+  for (const m of samples) {
+    assert.equal(page.claudeApiName(m), claudeApiName(m), m);
+    assert.equal(page.geminiName(m), geminiName(m), m);
+    assert.equal(page.grokName(m), grokName(m), m);
+    assert.equal(page.openaiModelName(m), openaiModelName(m), m);
+    assert.equal(page.openaiModelName(m, live), openaiModelName(m, live), m);
+  }
 });

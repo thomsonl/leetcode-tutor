@@ -45,6 +45,18 @@ export function tierOf(model) {
   return typeof model === 'string' && /^[a-z]+$/.test(model) ? model : null;
 }
 
+// A model as people read it: tier and version ("Sol 6.2"), the way every provider's models are named. A tier alias
+// ("sol") shows the newest version in `ids` (a live list), else the newest this release knows; an exact id shows its
+// own version; anything else stays as it is.
+export function openaiModelName(model, ids = null) {
+  const exact = parseModelId(model);
+  if (exact) return `${tierLabel(exact.tier)} ${exact.version.join('.')}`;
+  const tier = tierOf(model);
+  if (!tier) return model;
+  const newest = parseModelId((ids && newestInTier(tier, ids)) || FALLBACK_NEWEST[tier]);
+  return newest ? `${tierLabel(tier)} ${newest.version.join('.')}` : tierLabel(tier);
+}
+
 export function tierLabel(tier) {
   return tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : '';
 }
