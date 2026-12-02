@@ -216,6 +216,13 @@
     branch.placeholder = chosen ? chosen.defaultBranch : "main";
     branch.value = state.branch;
     branch.addEventListener("change", () => save({ branch: branch.value.trim() }));
+    // The card sits inside the model form: Enter saves the branch instead of submitting it.
+    branch.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        branch.blur();
+      }
+    });
     branchField.append(branchLabel, branch);
     where.append(repoField, branchField);
     body.appendChild(where);

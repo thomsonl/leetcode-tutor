@@ -219,7 +219,7 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 /* While a helper provider waits for the helper, what needs it is dimmed.
    The provider list stays usable (another provider may need no helper), the
    Helper card is how the helper gets set up, and the wait note says why. */
-form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card), form[data-disabled] #model-card .actions, form[data-disabled] #save-result { opacity: 0.55; pointer-events: none; }
+form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card):not(#github-card), form[data-disabled] #model-card .actions, form[data-disabled] #save-result { opacity: 0.55; pointer-events: none; }
 .savebar .wait-note { flex: none; color: var(--text); }
 .notice .aside { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
 
@@ -294,13 +294,12 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 /* Settings: the model and its options on the left, what the tutor is told and
    the helper on the right. One column on a narrow page. */
 @media (min-width: 900px) {
-  #panel-settings:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; column-gap: 24px; align-items: start; }
+  #panel-settings:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; column-gap: 24px; align-items: start; }
   #panel-settings > #offline { grid-column: 1 / -1; grid-row: 1; }
-  #panel-settings > form { grid-column: 1; grid-row: 2 / span 3; min-width: 0; }
+  #panel-settings > form { grid-column: 1; grid-row: 2 / span 2; min-width: 0; }
   #panel-settings > #prompts-card { grid-column: 2; grid-row: 2; }
-  #panel-settings > #github-card { grid-column: 2; grid-row: 3; }
-  #panel-settings > #helper-card { grid-column: 2; grid-row: 4; }
-  #panel-settings > #version-line { grid-column: 1 / -1; grid-row: 5; }
+  #panel-settings > #helper-card { grid-column: 2; grid-row: 3; }
+  #panel-settings > #version-line { grid-column: 1 / -1; grid-row: 4; }
   /* Half a page is too narrow for four fields in a row. */
   #panel-settings .add-profile[data-open="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #panel-settings .add-actions { grid-column: span 2; }
