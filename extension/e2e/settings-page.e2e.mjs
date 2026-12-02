@@ -343,6 +343,20 @@ await scenario('a refused save shows the reason, marks the offending field and l
   assert.notEqual(await page.eval(`(document.activeElement || {}).type`), 'radio', 'focus is not pulled away from what is being typed');
 });
 
+await scenario('a refused save names the setting the way the page labels it, with grouped numbers', companion({ stored: applyPatch(emptySettings(), { provider: 'local', providers: { local: { model: 'qwen3:8b' } } }), saveError: { message: 'contextTokens must be a whole number between 1024 and 2000000', field: 'contextTokens' } }), async (page) => {
+  await leave(page, '#autoClearContext');
+  await page.waitFor(`document.getElementById('save-result').textContent.startsWith('Not saved')`);
+  assert.equal(await text(page, '#save-result'), 'Not saved. Context window (tokens) must be a whole number between 1,024 and 2,000,000');
+});
+
+await scenario('browser runtime: a server address without http:// is refused under its label, Server URL', null, async (page) => {
+  await startLocal(page);
+  await page.type('#local-baseUrl', 'ftp://localhost:11434/v1');
+  await pickLocalModel(page, 'llama3.2');
+  await page.waitFor(`document.getElementById('save-result').textContent.startsWith('Not saved')`, { what: 'the refusal' });
+  assert.equal(await text(page, '#save-result'), 'Not saved. Server URL must start with http:// or https://');
+});
+
 await scenario('a failing connection test is reported as an error, not as success', companion({ testResult: { ok: false, message: 'ChatGPT sign-in: not logged in. Run "codex login".' } }), async (page) => {
   await useProvider(page, 'chatgpt');
   assert.doesNotMatch(await text(page, '#providers'), /Experimental/);
@@ -629,6 +643,29 @@ await scenario('browser runtime: a denied permission prompt says what happened a
   await page.click('#test');
   await page.waitFor(`document.getElementById('test-result').getAttribute('data-kind') === 'error'`);
   assert.match(await text(page, '#test-result'), /did not allow/);
+});
+
+await scenario('browser runtime: Gemini and Grok keys ask the browser for their own API host on Save and Test', null, async (page) => {
+  // Nothing in the copy's manifest grants these hosts, so the page must ask.
+  await page.eval(`(() => { window.__asked = []; chrome.permissions.request = (p) => { window.__asked.push(...p.origins); return Promise.resolve(false); }; })()`);
+  for (const [key, host] of [['AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY', 'https://generativelanguage.googleapis.com/*'], ['xai-AbCdEf1234567890AbCdEf', 'https://api.x.ai/*']]) {
+    await openAdd(page);
+    await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await page.eval(`(() => { const k = document.getElementById('add-apikey'); k.value = ''; })()`);
+    await page.type('#add-apikey', key);
+    await page.eval(`(() => { const m = document.getElementById('add-model'); m.value = m.options[0].value; m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await page.eval(`window.__asked.length = 0`);
+    await page.click('#add-profile-button');
+    await page.waitFor(`document.getElementById('save-result').textContent.startsWith('Not saved')`, { what: 'the refusal' });
+    assert.deepEqual(await page.eval(`window.__asked`), [host], `Save asks for ${host}`);
+    assert.match(await text(page, '#save-result'), /has not allowed the extension to reach https:\/\//);
+    await page.eval(`window.__asked.length = 0`);
+    await page.click('#test');
+    await page.waitFor(`document.getElementById('test-result').getAttribute('data-kind') === 'error'`, { what: 'the test result' });
+    assert.deepEqual(await page.eval(`window.__asked`), [host], `Test connection asks for ${host}`);
+  }
+  const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
+  assert.equal(stored.tutorSettings, undefined, 'nothing was saved');
 });
 
 {

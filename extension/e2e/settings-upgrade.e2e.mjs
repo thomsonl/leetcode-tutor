@@ -57,7 +57,7 @@ try {
   await options.waitFor(`document.getElementById('connection-text').textContent !== 'Connecting'`, { what: 'the options page' });
 
   const rows = await options.eval(`[...document.querySelectorAll('#profiles .profile')].map((r) => ({ name: r.querySelector('.profile-name').textContent, isDefault: r.hasAttribute('data-default') }))`);
-  assert.deepEqual(rows, [{ name: 'Qwen', isDefault: true }, { name: 'gpt-5-mini', isDefault: false }], 'every saved model, its name, and which is the default');
+  assert.deepEqual(rows, [{ name: 'Qwen', isDefault: true }, { name: 'Mini 5', isDefault: false }], 'every saved model, its name, and which is the default');
   assert.equal(await options.eval(`document.getElementById('local-baseUrl').value`), 'http://127.0.0.1:11434/v1');
   assert.equal(await options.eval(`document.getElementById('local-contextTokens').value`), '32768');
   assert.equal(await options.eval(`document.getElementById('autoClearContext').checked`), false);

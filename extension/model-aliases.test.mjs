@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FALLBACK_NEWEST, FALLBACK_TIERS, canonicalModel, createOpenAIResolver, idsFromCodexCatalog, newestInTier, openaiModelName, parseModelId, resolveFromIds, tierLabel, tierOf, tiersFrom } from './shared/model-aliases.js';
-import { CLAUDE_LATEST, claudeApiName, cleanProfile, geminiName, grokName, modelName } from './shared/profiles.js';
+import { claudeApiName, cleanProfile, geminiName, grokName, modelName } from './shared/profiles.js';
 import { PROVIDERS } from './shared/providers.js';
 
 test('a plain gpt-<version>-<tier> id is understood; snapshots, variants and other names are not', () => {
@@ -159,20 +159,3 @@ test('Gemini, Grok and OpenAI models read name and version, like the Claude ones
   assert.equal(modelName('chatgpt', 'luna'), 'Luna 6');
 });
 
-test('the options page names models exactly as the shared modules do', async () => {
-  const { readFileSync } = await import('node:fs');
-  const source = readFileSync(new URL('./settings.js', import.meta.url), 'utf8');
-  const block = /<names-sync>[^\n]*\n([\s\S]*?)\/\/ <\/names-sync>/.exec(source);
-  assert.ok(block, 'the names block is not in settings.js');
-  const page = Function(`${block[1]}; return { CLAUDE_LATEST, claudeApiName, geminiName, grokName, openaiModelName };`)();
-  assert.deepEqual(page.CLAUDE_LATEST, CLAUDE_LATEST);
-  const samples = ['claude-opus-5-5', 'claude-fable-5-2', 'claude-3-5-sonnet-20241022', 'gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-pro-latest', 'grok-4.7', 'grok-4.20-0309-reasoning', 'sol', 'luna', 'zenith', 'gpt-6.2-sol', 'gpt-6-luna', 'o3'];
-  const live = ['gpt-6.3-sol', 'gpt-6.2-sol', 'gpt-9-zenith'];
-  for (const m of samples) {
-    assert.equal(page.claudeApiName(m), claudeApiName(m), m);
-    assert.equal(page.geminiName(m), geminiName(m), m);
-    assert.equal(page.grokName(m), grokName(m), m);
-    assert.equal(page.openaiModelName(m), openaiModelName(m), m);
-    assert.equal(page.openaiModelName(m, live), openaiModelName(m, live), m);
-  }
-});

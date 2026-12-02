@@ -17,9 +17,11 @@
 //   - relay: the helper (the local companion process) runs it. Events stream
 //     from the relay server on localhost:8135 (GET /panel/events) and typed
 //     messages go to POST /panel/message. See relay-server/panel-broker.js for
-//     the protocol and its origin checks.
+//     the protocol and its origin checks. Only used when a provider that runs
+//     through the helper is chosen.
 // Both carry the same event protocol, so everything below the transports is
-// the same either way.
+// the same either way. With no model chosen there is neither, and the panel
+// asks the student to choose one.
 //
 // Everything model-generated is untrusted text. It is only ever rendered with
 // createElement/textContent (never innerHTML), and links are limited to
@@ -1922,23 +1924,52 @@
     return document.documentElement.classList.contains("dark") ? "dark" : "light";
   }
 
+  const progressModalOpen = () => Boolean(progressModal && !progressModal.backdrop.hidden);
+
+  // Closes the popup. The button it belongs to is the one of the panel shown
+  // now, looked up at close time: the panel may have been rebuilt (the
+  // injected tab is, whenever LeetCode re-renders its strip) since it opened.
+  function closeProgressModal(restoreFocus = false) {
+    if (!progressModalOpen()) return;
+    progressModal.backdrop.hidden = true;
+    const button = mounted && mounted.panel ? mounted.panel.progress : null;
+    if (!button) return;
+    button.setAttribute("aria-expanded", "false");
+    if (restoreFocus) button.focus();
+  }
+
+  // The popup is one per page, so are its page-wide listeners: added once,
+  // with the popup, never per panel.
+  function createProgressModal(runtime, theme) {
+    progressModal = buildProgressModal(runtime, theme, closeProgressModal);
+    document.body.appendChild(progressModal.host);
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape" && progressModalOpen()) {
+          event.stopPropagation();
+          closeProgressModal(true);
+        }
+      },
+      true
+    );
+    // Escape pressed inside the frame (where the page cannot see it).
+    window.addEventListener("message", (event) => {
+      if (progressModal && event.source === progressModal.frame.contentWindow && event.data && event.data.type === "lc-progress-card-close") closeProgressModal(true);
+    });
+  }
+
   function wireProgressCard(p) {
     const { progress } = p;
     const runtime = typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getURL === "function" ? chrome.runtime : null;
-    const isOpen = () => Boolean(progressModal && !progressModal.backdrop.hidden);
-    const close = (restoreFocus = false) => {
-      if (!isOpen()) return;
-      progressModal.backdrop.hidden = true;
-      progress.setAttribute("aria-expanded", "false");
-      if (restoreFocus) progress.focus();
-    };
+    const isOpen = progressModalOpen;
+    const close = closeProgressModal;
+    // A panel rebuilt while the popup is open says so on its button.
+    if (isOpen()) progress.setAttribute("aria-expanded", "true");
     const open = () => {
       if (!runtime) return;
       const theme = pageTheme();
-      if (!progressModal) {
-        progressModal = buildProgressModal(runtime, theme, close);
-        document.body.appendChild(progressModal.host);
-      }
+      if (!progressModal) createProgressModal(runtime, theme);
       if (progressModal.loadedTheme !== theme) {
         // A different theme than it was drawn in: restyled, and the view reloaded in it.
         progressModal.style.textContent = progressModalCss(theme);
@@ -1952,20 +1983,6 @@
     };
     p.closeProgressCard = close;
     progress.addEventListener("click", () => (isOpen() ? close() : open()));
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Escape" && isOpen()) {
-          event.stopPropagation();
-          close(true);
-        }
-      },
-      true
-    );
-    // Escape pressed inside the frame (where the page cannot see it).
-    window.addEventListener("message", (event) => {
-      if (progressModal && event.source === progressModal.frame.contentWindow && event.data && event.data.type === "lc-progress-card-close") close(true);
-    });
   }
 
   function buildPanel() {
@@ -2202,7 +2219,11 @@
     // here must trigger neither, so keys stop at the host.
     for (const type of ["keydown", "keyup", "keypress"]) host.addEventListener(type, (e) => e.stopPropagation());
 
-    const p = { host, wrap, status, statusText, headRight, modeGroup, modeThumb, modeButtons, updateRow, updateText, model, provider, menu, gear, practice, progress, banner, scroll, view, feed, box, input, send, hint, counter };
+    // Listeners this panel adds outside itself (on the page's document or
+    // window) go through this signal, which its cleanup aborts, so a rebuilt
+    // panel leaves none behind holding the old one.
+    const listeners = new AbortController();
+    const p = { host, wrap, status, statusText, headRight, modeGroup, modeThumb, modeButtons, updateRow, updateText, model, provider, menu, gear, practice, progress, banner, scroll, view, feed, box, input, send, hint, counter, listeners };
     for (const [id, button] of Object.entries(modeButtons)) button.addEventListener("click", () => chooseMode(id));
     wireSwitcher(p);
     wireProgressCard(p);
@@ -3443,6 +3464,7 @@
       panelSize.disconnect();
       theme.disconnect();
       window.removeEventListener("resize", syncRect);
+      panel.listeners.abort();
       tab.remove();
       if (divider) divider.remove();
       panel.host.remove();
@@ -3686,6 +3708,7 @@
       cleanup: () => {
         document.removeEventListener("pointerdown", onPress, true);
         document.removeEventListener("click", onPress, true);
+        panel.listeners.abort();
         panelSize.disconnect();
         theme.disconnect();
         panel.host.remove();
@@ -4010,7 +4033,7 @@
         const path = e.composedPath();
         if (!path.includes(p.menu) && !path.includes(p.model)) closeMenu(p, false);
       },
-      true
+      { capture: true, signal: p.listeners.signal }
     );
   }
 
@@ -4383,6 +4406,21 @@
     },
   };
 
+  // No model is chosen in the options page: there is no tutor to talk to, so
+  // nothing is asked of anyone (above all not localhost, which makes Chrome
+  // ask the student about local network access) and the panel says to pick a
+  // model. The worker sends the runtime again once one is saved.
+  const noTransport = {
+    unreachableHint: "Choose the tutor's model in the extension options first.",
+    send() {
+      return Promise.reject(new Error("no model chosen"));
+    },
+    start() {
+      sourceReachable = false;
+    },
+    stop() {},
+  };
+
   // ---- the background worker (extension runtime) ----------------------------
   //
   // One port per tab to the background worker (shared/tutor-service.js). It
@@ -4476,7 +4514,8 @@
       if (message.type === "runtime") {
         providerChosen = message.chosen !== false;
         wantedMode = message.mode === "interviewer" ? "interviewer" : "tutor";
-        useTransport(message.runtime === "extension" ? extensionTransport : relayTransport);
+        // The relay only for a provider that runs through the helper app.
+        useTransport(message.runtime === "extension" ? extensionTransport : providerChosen ? relayTransport : noTransport);
       } else if (message.type === "helper") {
         helperState = typeof message.state === "string" ? message.state : null;
         scheduleRender();

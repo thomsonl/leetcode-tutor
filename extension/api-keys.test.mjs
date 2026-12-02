@@ -38,14 +38,21 @@ test('Gemini and Grok run through the OpenAI-style backend at their own address,
   }
 });
 
-test('the options page script detects keys exactly as the shared module does', async () => {
-  const { readFileSync } = await import('node:fs');
-  const body = (file, re) => {
-    const m = re.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
-    assert.ok(m, `detectApiProvider not found in ${file}`);
-    return m[1].replace(/^\s*\/\/.*$/gm, '').replace(/['"]/g, "'").replace(/\s+/g, ' ').trim();
-  };
-  const shared = body('./shared/api-keys.js', /function detectApiProvider\(key\) \{([\s\S]*?)\n\}/);
-  const page = body('./settings.js', /function detectApiProvider\(key\) \{([\s\S]*?)\n  \}/);
-  assert.equal(page, shared);
+test('every provider that runs in the browser gets the host it needs asked for, the same one the worker checks', async () => {
+  const { PROVIDERS } = await import('./shared/providers.js');
+  const { originPatternFor, originPatternForProvider } = await import('./shared/extension-settings.js');
+  const inBrowser = Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].runtimes.includes('extension'));
+  assert.ok(['local', 'anthropic', 'openai', 'gemini', 'grok'].every((id) => inBrowser.includes(id)));
+  for (const id of inBrowser) {
+    const pattern = originPatternForProvider(id);
+    assert.ok(pattern, `${id} has a host to ask for`);
+    assert.equal(pattern, originPatternFor(serverUrlFor({ ...emptySettings(), provider: id })), `the page and the worker agree on ${id}`);
+  }
+  assert.equal(originPatternForProvider('gemini'), 'https://generativelanguage.googleapis.com/*');
+  assert.equal(originPatternForProvider('grok'), 'https://api.x.ai/*');
+  assert.equal(originPatternForProvider('anthropic'), 'https://api.anthropic.com/*');
+  assert.equal(originPatternForProvider('local', 'http://192.0.2.10:11434/v1'), 'http://192.0.2.10/*', 'a typed address wins');
+  assert.equal(originPatternForProvider('local', 'ftp://localhost:11434/v1'), null, 'an address it could never reach asks for nothing');
+  assert.equal(originPatternForProvider('claude'), null, 'a subscription reaches no server from the browser');
+  assert.equal(originPatternForProvider('chatgpt'), null);
 });

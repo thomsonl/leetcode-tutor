@@ -111,7 +111,7 @@ export function createTutorService({
     } catch (err) {
       log(`could not read settings: ${err.message}`);
     }
-    await applyToEngine();
+    await applyAndWait();
     onRuntime(runtimeFor(settings), Boolean(settings.provider));
   })();
 
@@ -135,54 +135,71 @@ export function createTutorService({
   // Hands the engine the backend for the current settings, or the reason
   // there is none. A configuration whose backend key is unchanged keeps the
   // running conversation.
-  async function applyToEngine() {
-    const config = statusSummary(settings);
+  //
+  // Two steps: deciding what to configure (which may await a permission
+  // check) and the engine's swap itself, which waits in the engine's turn
+  // queue behind any running reply. The first step runs one call at a time
+  // on its own chain, from one snapshot of the settings and keys, so two
+  // calls never interleave and pair one call's label with another's backend;
+  // the engine then swaps in the same order. applyToEngine resolves once the
+  // swap is queued, to `{ done }`, a promise for the swap having happened;
+  // applyAndWait waits for that too.
+  let applyChain = Promise.resolve();
+  function applyToEngine() {
+    const run = applyChain.then(() => queueConfigure());
+    applyChain = run.catch(() => {});
+    return run;
+  }
+
+  async function applyAndWait() {
+    const { done } = await applyToEngine();
+    await done;
+  }
+
+  async function queueConfigure() {
+    const current = settings;
+    const keys = secrets;
+    const config = statusSummary(current);
     const label = config ? config.label : 'tutor';
-    const options = { autoClearContext: settings.options.autoClearContext };
-    if (runtimeFor(settings) !== 'extension') {
+    const options = { autoClearContext: current.options.autoClearContext };
+    const configure = (fields) => ({ done: engine.configure({ label, options, config, ...fields }) });
+    if (runtimeFor(current) !== 'extension') {
       configuredKey = null;
-      await engine.configure({ backend: null, label, options, config, error: 'The tutor runs through the helper app for this provider.' });
-      return;
+      return configure({ backend: null, error: 'The tutor runs through the helper app for this provider.' });
     }
-    const problem = missingRequirement(settings, secrets);
+    const problem = missingRequirement(current, keys);
     if (problem) {
       configuredKey = null;
-      await engine.configure({ backend: null, label, options, config, error: `${problem} Open the extension options to finish setting it up.` });
-      return;
+      return configure({ backend: null, error: `${problem} Open the extension options to finish setting it up.` });
     }
-    const permission = await permissionFor(settings);
+    const permission = await permissionFor(current);
     if (!permission.granted) {
       configuredKey = null;
-      await engine.configure({ backend: null, label, options, config, error: permissionMessage(settings) });
-      return;
+      return configure({ backend: null, error: permissionMessage(current) });
     }
-    const key = backendKey(settings, secrets);
-    const explain = makeExplainer(settings, secrets);
-    if (key === configuredKey) {
-      await engine.configure({ keep: true, key, label, options, config, explainError: explain });
-      return;
-    }
+    const key = backendKey(current, keys);
+    const explain = makeExplainer(current, keys);
+    if (key === configuredKey) return configure({ keep: true, key, explainError: explain });
     let backend;
     try {
-      backend = buildBackendImpl(settings, secrets);
+      backend = buildBackendImpl(current, keys);
     } catch (err) {
       configuredKey = null;
-      await engine.configure({ backend: null, label, options, config, error: scrub(err.message, [secrets[settings.provider]]) });
-      return;
+      return configure({ backend: null, error: scrub(err.message, [keys[current.provider]]) });
     }
     // A new mode or prompt starts the conversation over; a new model (the
     // same instructions) carries it across.
-    const prompts = JSON.stringify(settings.prompts);
-    const fresh = configuredKey !== null && configuredPrompts !== null && (settings.mode !== configuredMode || prompts !== configuredPrompts);
+    const prompts = JSON.stringify(current.prompts);
+    const fresh = configuredKey !== null && configuredPrompts !== null && (current.mode !== configuredMode || prompts !== configuredPrompts);
     const notice = !fresh
       ? null
-      : settings.mode !== configuredMode
-        ? `Switched to ${MODE_LABELS[settings.mode]} mode. Started a fresh conversation.`
+      : current.mode !== configuredMode
+        ? `Switched to ${MODE_LABELS[current.mode]} mode. Started a fresh conversation.`
         : 'Prompt changed. Started a fresh conversation.';
     configuredKey = key;
-    configuredMode = settings.mode;
+    configuredMode = current.mode;
     configuredPrompts = prompts;
-    await engine.configure({ backend, key, label, options, config, explainError: explain, fresh, notice });
+    return configure({ backend, key, explainError: explain, fresh, notice });
   }
 
   function makeExplainer(current, keys) {
@@ -296,7 +313,7 @@ export function createTutorService({
     });
     if (!result.ok) return result;
     if (result.unchanged) return { ok: true, runtime: result.runtime };
-    await applyToEngine();
+    await applyAndWait();
     broadcastRuntime();
     onRuntime(runtimeFor(settings), Boolean(settings.provider));
     await broadcastProfiles();
@@ -347,7 +364,7 @@ export function createTutorService({
     });
     if (!result.ok) return result;
     if (result.unchanged) return { ok: true, runtime: runtimeFor(settings), unchanged: true };
-    await applyToEngine();
+    await applyAndWait();
     broadcastRuntime();
     return { ok: true, runtime: runtimeFor(settings) };
   }
@@ -388,7 +405,7 @@ export function createTutorService({
 
   async function view(extra = {}) {
     const permission = await permissionFor(settings);
-    return { settings: publicView(settings, secrets), active: statusSummary(settings), permission, catalog: PROVIDERS, ...extra };
+    return { settings: publicView(settings, secrets), active: statusSummary(settings), permission, ...extra };
   }
 
   async function save({ patch }) {
@@ -408,6 +425,9 @@ export function createTutorService({
       settings = next.settings;
       secrets = next.secrets;
     });
+    // Queues the engine's swap and answers without waiting for it: the swap
+    // lands after any reply that is running (the panel gets the new config
+    // event then), and a save is never held up behind that reply.
     await applyToEngine();
     broadcastRuntime();
     onRuntime(runtimeFor(settings), Boolean(settings.provider));
@@ -512,7 +532,9 @@ export function createTutorService({
       if (!message || typeof message !== 'object') return undefined;
       await ready;
       if (message.type === 'lc-tutor:capture') {
-        if (runtimeFor(settings) !== 'extension') return { handled: false };
+        // The relay gets it only when a provider that runs through the
+        // helper is chosen; with nothing chosen it goes nowhere.
+        if (runtimeFor(settings) !== 'extension') return { handled: false, relay: Boolean(settings.provider) };
         engine.handleCapture(message.capture);
         return { handled: true };
       }

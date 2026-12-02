@@ -297,3 +297,75 @@ test('post-check guard support: shouldStop aborts a runaway stream, a re-ask lea
     await server.close();
   }
 });
+
+test('a model server that goes quiet is stopped: before answering, mid-stream, and for every API', async () => {
+  // Each route stalls in its own way and keeps the socket open until closed.
+  const open = new Set();
+  const server = await stub((req, body, res) => {
+    open.add(res);
+    res.on('close', () => open.delete(res));
+    if (req.url === '/silent/v1/chat/completions') return; // never answers at all
+    if (req.url === '/v1/chat/completions') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Half a ' } }] })}\n\n`);
+      return; // then nothing more
+    }
+    if (req.url === '/api/chat') {
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+      res.write(`${JSON.stringify({ message: { content: 'Half' } })}\n`);
+      return;
+    }
+    if (req.url === '/v1/messages') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Half' } })}\n\n`);
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  const stalls = async (backend, what) => {
+    const chunks = [];
+    const started = Date.now();
+    await assert.rejects(backend.sendMessage('hi', { onChunk: (c) => chunks.push(c) }), (err) => {
+      assert.equal(err.stalled, true, `${what}: ${err.message}`);
+      assert.match(err.message, /sent nothing for 0 seconds/);
+      return true;
+    });
+    assert.ok(Date.now() - started < 3000, `${what} gave up quickly`);
+    assert.equal(backend.history.length, 1, `${what}: the unanswered message is not kept`);
+    return chunks.join('');
+  };
+  try {
+    const opts = { model: 'm', numCtx: 8192, probe: noProbe, stallMs: 150 };
+    assert.equal(await stalls(new LocalBackend({ ...opts, baseUrl: `${server.url}/silent/v1`, apiStyle: 'openai' }), 'no answer'), '');
+    assert.equal(await stalls(new LocalBackend({ ...opts, baseUrl: `${server.url}/v1`, apiStyle: 'openai' }), 'OpenAI stream'), 'Half a ');
+    assert.equal(await stalls(new LocalBackend({ ...opts, baseUrl: `${server.url}/v1`, apiStyle: 'native' }), 'Ollama stream'), 'Half');
+    assert.equal(await stalls(new AnthropicBackend({ apiKey: 'sk-ant-test-key', baseUrl: server.url, maxHistoryTurns: 6, stallMs: 150 }), 'Claude stream'), 'Half');
+    // The server saw each request end.
+    for (let i = 0; i < 100 && open.size; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(open.size, 0, 'every stalled request was aborted');
+  } finally {
+    for (const res of open) res.destroy();
+    await server.close();
+  }
+});
+
+test('a slow stream that keeps sending is never stopped by the stall watchdog', async () => {
+  const server = await stub((req, body, res) => {
+    if (req.url !== '/v1/chat/completions') return void res.writeHead(404).end();
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    let n = 0;
+    const timer = setInterval(() => {
+      n += 1;
+      if (n < 8) return void res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: `w${n} ` } }] })}\n\n`);
+      clearInterval(timer);
+      res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+    }, 60);
+  });
+  try {
+    // 8 pieces 60 ms apart take about 480 ms in all, longer than the 150 ms limit.
+    const backend = new LocalBackend({ baseUrl: `${server.url}/v1`, model: 'm', apiStyle: 'openai', numCtx: 8192, probe: noProbe, stallMs: 150 });
+    assert.equal(await backend.sendMessage('hi', { onChunk: () => {} }), 'w1 w2 w3 w4 w5 w6 w7');
+  } finally {
+    await server.close();
+  }
+});

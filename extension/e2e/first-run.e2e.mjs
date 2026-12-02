@@ -141,6 +141,17 @@ try {
     await page.screenshot(path.join(shots, 'not-set-up-dark.png'), { width: 1100, height: 760 });
   });
 
+  await scenario('a Run and a Submit before any model is chosen send nothing anywhere', async () => {
+    // The keyboard shortcuts, as a student presses them (content.js reads the
+    // fixture's editor, then asks the worker, which says no model is chosen).
+    await page.eval(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: "'", code: 'Quote', ctrlKey: true, bubbles: true }))`);
+    await pause(400);
+    await page.eval(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ctrlKey: true, bubbles: true }))`);
+    await pause(1500);
+    check(relayRequests.length === 0, `relay requests: ${JSON.stringify(relayRequests)}`);
+    check((await page.eval('window.__status()')) === 'Not set up', 'the panel still says "Not set up"');
+  });
+
   await scenario('the gear opens the options page', async () => {
     const before = (await browser.listTargets()).filter((t) => /\/settings\.html(#settings)?$/.test(t.url)).length;
     await page.eval(`window.__q('.gear').click()`);
@@ -222,10 +233,10 @@ try {
     await page.screenshot(path.join(shots, 'extension-reloaded-dark.png'), { width: 1100, height: 760 });
   });
 
-  await scenario('the problem pages only looked for a terminal tutor on the relay, and threw nothing', async () => {
-    // With nothing chosen the panel looks for a tutor started from a terminal
-    // (the relay's event stream), and for nothing else.
-    check(relayRequests.every((u) => /^http:\/\/localhost:8135\/panel\/events\?/.test(u)), `relay requests: ${JSON.stringify(relayRequests)}`);
+  await scenario('the problem pages never reached localhost, and threw nothing', async () => {
+    // With nothing chosen there is no tutor to talk to, so a store user who
+    // set nothing up never meets Chrome's local network access prompt.
+    check(relayRequests.length === 0, `relay requests: ${JSON.stringify(relayRequests)}`);
     const errors = exceptions(...allPages);
     check(errors.length === 0, errors.join('\n'));
   });

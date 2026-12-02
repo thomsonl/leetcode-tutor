@@ -110,7 +110,7 @@ try {
   const options = await browser.openPage('about:blank');
   await options.failFetch('http://localhost:8135/*');
   await options.send('Page.navigate', { url: `chrome-extension://${browser.extensionId}/settings.html` });
-  await options.waitFor(`document.getElementById('connection-text').textContent === 'Not set up'`, { what: 'the options page' });
+  await options.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: 'the options page' });
   const ask = (type, params) => options.eval(`chrome.runtime.sendMessage({ type: ${JSON.stringify(type)}, params: ${JSON.stringify(params)} })`);
   const saved = await ask('lc-tutor:settings-save', { patch: { provider: 'local', runtimes: { local: 'extension' }, providers: { local: { baseUrl: modelUrl, model: 'stub-model' } } } });
   if (!saved.ok) throw new Error(`could not set up the stub model: ${JSON.stringify(saved)}`);

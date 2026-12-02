@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { createTutorService, SECRETS_KEY, SETTINGS_KEY } from './shared/tutor-service.js';
 import { NEW_PROBLEM_NOTICE } from './shared/tutor-engine.js';
 import { buildBackend } from './shared/extension-settings.js';
+import { StallError } from './shared/stall-fetch.js';
 
 const ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
 const OPTIONS_PAGE = { url: `${ORIGIN}/settings.html` };
@@ -346,12 +347,12 @@ test('a reconnect replays only what it missed, and a worker restart (new epoch) 
   assert.equal(other.events().filter((e) => typeof e.seq === 'number')[0].seq, 1);
 });
 
-test('the helper runtime leaves captures to the relay, and missing setup or permission is explained', async () => {
+test('the helper runtime leaves captures to the relay, nothing chosen sends them nowhere, and missing setup or permission is explained', async () => {
   const { service } = await setup();
-  assert.deepEqual(await service.handleMessage(capture('submit', code1), CONTENT_SCRIPT), { handled: false });
+  assert.deepEqual(await service.handleMessage(capture('submit', code1), CONTENT_SCRIPT), { handled: false, relay: false }, 'no model chosen: not even the relay');
   await service.handleMessage({ type: 'lc-tutor:settings-save', params: { patch: { provider: 'claude' } } }, OPTIONS_PAGE);
   assert.deepEqual(await service.handleMessage({ type: 'lc-tutor:runtime' }, CONTENT_SCRIPT), { runtime: 'helper' });
-  assert.deepEqual(await service.handleMessage(capture('submit', code1), CONTENT_SCRIPT), { handled: false });
+  assert.deepEqual(await service.handleMessage(capture('submit', code1), CONTENT_SCRIPT), { handled: false, relay: true });
 
   const denied = await setup({ granted: false, stored: { [SETTINGS_KEY]: { provider: 'local', providers: { local: { model: 'm' } } } } });
   const port = fakePort();
@@ -706,4 +707,131 @@ test('the helper confirming a mode switch only records it, and builds nothing', 
   port.send({ type: 'mode-switched', mode: 'pirate' });
   await settle(service);
   assert.equal(storage.data[SETTINGS_KEY].mode, 'interviewer', 'junk is ignored');
+});
+
+// Resolves to what `promise` gave, or 'timed out' after `ms`.
+const within = (promise, ms) => Promise.race([promise, new Promise((r) => setTimeout(() => r('timed out'), ms))]);
+
+test('a save answers while a reply is still streaming, and the new model takes over once that reply ends', async () => {
+  const backends = recordingBackends();
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const service = createTutorService({
+    storage: memoryStorage({ [SETTINGS_KEY]: LOCAL }),
+    permissions: { contains: async () => true },
+    extensionOrigin: ORIGIN,
+    buildBackendImpl: (settings, secrets, opts) => {
+      const backend = backends.impl(settings, secrets, opts);
+      const plain = backend.sendMessage;
+      // The first model's first reply streams a piece, then hangs until released.
+      backend.sendMessage = async (text, options) => {
+        if (backends.built.indexOf(backend) === 0 && backend.calls.length === 0) {
+          backend.calls.push({ text, options });
+          options.onChunk?.('Thinking ');
+          await gate;
+          options.onChunk?.('done.');
+          return 'Thinking done.';
+        }
+        return plain(text, options);
+      };
+      return backend;
+    },
+  });
+  await service.ready;
+  const port = fakePort();
+  service.connectPort(port);
+  port.send({ type: 'subscribe', after: 0 });
+  port.send({ type: 'message', id: 1, text: 'one', problemSlug: 'two-sum', snapshot: { code: code1 } });
+  await tick();
+  const saved = await within(service.handleMessage({ type: 'lc-tutor:settings-save', params: { patch: { providers: { local: { model: 'model-b' } } } } }, OPTIONS_PAGE), 1000);
+  assert.notEqual(saved, 'timed out', 'the save did not wait for the reply');
+  assert.equal(saved.ok, true);
+  assert.equal(saved.result.active.model, 'model-b');
+  assert.equal(port.events().filter((e) => e.type === 'turn-end').length, 0, 'the reply is still running');
+  release();
+  await settle(service);
+  const ends = port.events().filter((e) => e.type === 'turn-end');
+  assert.equal(ends.at(-1).text, 'Thinking done.', 'the running reply finished on the old model');
+  assert.equal(port.events().filter((e) => e.type === 'config').at(-1).model, 'model-b');
+  port.send({ type: 'message', id: 2, text: 'two', problemSlug: 'two-sum', snapshot: { code: code1 } });
+  await settle(service);
+  assert.equal(backends.built.at(-1).model, 'model-b');
+  assert.equal(backends.built.at(-1).calls.length, 1, 'the next message goes to the new model');
+});
+
+test('two settings changes reaching the engine at once apply in order, each from its own settings', async () => {
+  // A permission change (refresh) starts with the old model and its
+  // permission check hangs; a save of a new model lands meanwhile.
+  let release;
+  const gate = new Promise((r) => (release = r));
+  let hold = false;
+  const backends = recordingBackends();
+  const service = createTutorService({
+    storage: memoryStorage({ [SETTINGS_KEY]: LOCAL }),
+    permissions: {
+      contains: async () => {
+        if (hold) {
+          hold = false;
+          await gate;
+        }
+        return true;
+      },
+    },
+    extensionOrigin: ORIGIN,
+    buildBackendImpl: backends.impl,
+  });
+  await service.ready;
+  const port = fakePort();
+  service.connectPort(port);
+  port.send({ type: 'subscribe', after: 0 });
+  await settle(service);
+  hold = true;
+  const refreshing = service.refresh();
+  for (let i = 0; i < 5; i++) await tick();
+  const saving = service.handleMessage({ type: 'lc-tutor:settings-save', params: { patch: { providers: { local: { model: 'model-b' } } } } }, OPTIONS_PAGE);
+  for (let i = 0; i < 5; i++) await tick();
+  release();
+  await refreshing;
+  assert.equal((await saving).ok, true);
+  await settle(service);
+  assert.equal(port.events().filter((e) => e.type === 'config').at(-1).model, 'model-b', 'the header names the model that answers');
+  port.send({ type: 'message', id: 1, text: 'hi', problemSlug: 'two-sum', snapshot: { code: code1 } });
+  await settle(service);
+  assert.equal(backends.built.at(-1).model, 'model-b');
+  assert.equal(backends.built.at(-1).calls.length, 1);
+});
+
+test('a model that goes quiet ends the turn as interrupted, keeps what it showed, and the next message is answered', async () => {
+  const backends = recordingBackends();
+  const service = createTutorService({
+    storage: memoryStorage({ [SETTINGS_KEY]: LOCAL }),
+    permissions: { contains: async () => true },
+    extensionOrigin: ORIGIN,
+    buildBackendImpl: (settings, secrets, opts) => {
+      const backend = backends.impl(settings, secrets, opts);
+      const plain = backend.sendMessage;
+      backend.sendMessage = async (text, options) => {
+        if (backend.calls.length === 0) {
+          backend.calls.push({ text, options });
+          options.onChunk?.('Look at the loop. ');
+          throw new StallError(120000);
+        }
+        return plain(text, options);
+      };
+      return backend;
+    },
+  });
+  await service.ready;
+  const port = fakePort();
+  service.connectPort(port);
+  port.send({ type: 'subscribe', after: 0 });
+  port.send({ type: 'message', id: 1, text: 'one', problemSlug: 'two-sum', snapshot: { code: code1 } });
+  await settle(service);
+  const end = port.events().filter((e) => e.type === 'turn-end').at(-1);
+  assert.equal(end.interrupted, true);
+  assert.equal(end.text, 'Look at the loop. ');
+  assert.match(end.error, /stopped sending anything for 120 seconds/);
+  port.send({ type: 'message', id: 2, text: 'two', problemSlug: 'two-sum', snapshot: { code: code1 } });
+  await settle(service);
+  assert.equal(port.events().filter((e) => e.type === 'turn-end').at(-1).text, 'reply 2');
 });

@@ -23,6 +23,17 @@
 // the click still counts as the user's own action.
 //
 // All text is inserted with textContent / createElement, never innerHTML.
+//
+// An ES module: what the worker and the companion also decide (which
+// provider a key is for, which host a provider needs, how models are named,
+// the provider catalog) is imported from shared/, never copied here.
+
+import { API_PROVIDERS, detectApiProvider } from "./shared/api-keys.js";
+import { originPatternForProvider } from "./shared/extension-settings.js";
+import { HELPER_HOST_NAME } from "./shared/helper-launcher.js";
+import { FALLBACK_TIERS, openaiModelName, tiersFrom } from "./shared/model-aliases.js";
+import { CLAUDE_LATEST, claudeApiName, geminiName, grokName } from "./shared/profiles.js";
+import { PROVIDERS } from "./shared/providers.js";
 
 (() => {
   const RELAY = "http://localhost:8135";
@@ -38,34 +49,21 @@
   }
   const ADD_TYPES = [
     ["subscription", "Subscription", ["claude", "chatgpt"]],
-    ["api", "API", [NO_PROVIDER, "anthropic", "openai", "gemini", "grok"]],
+    ["api", "API", [NO_PROVIDER, ...API_PROVIDERS]],
     ["local", "Local", ["local"]],
   ];
   const ADD_PROVIDER_NAMES = { "-": "-", claude: "Claude", chatgpt: "ChatGPT", anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", grok: "Grok", local: "-" };
   const typeOfProvider = (id) => (ADD_TYPES.find(([, , ids]) => ids.includes(id)) || ADD_TYPES[2])[0];
 
-  // Which provider an API key belongs to, judged only from how it begins, here in the page. Keep this exactly
-  // as shared/api-keys.js (a classic script cannot import it; api-keys.test.mjs checks the two match).
-  function detectApiProvider(key) {
-    const k = typeof key === "string" ? key.trim() : "";
-    if (!k) return null;
-    if (/^sk-ant-/.test(k)) return "anthropic";
-    if (/^xai-/.test(k)) return "grok";
-    if (/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) return "gemini";
-    if (/^sk-(?!or-|ant-|kimi-)[A-Za-z0-9_-]{16,}$/.test(k)) return "openai";
-    return null;
-  }
   const FIELD_LABELS = {
     baseUrl: "Server URL",
     model: "Model",
     contextTokens: "Context window (tokens)",
     apiKey: "API key",
   };
-  const ANTHROPIC_ORIGIN = "https://api.anthropic.com/*";
-
   // The provider catalog, the same one the companion uses
-  // (shared/providers.js). A classic script cannot import it, so the worker
-  // hands it over with the extension settings.
+  // (shared/providers.js); null until the worker's settings are read, which
+  // the code below takes as "the page has loaded".
   let catalog = null;
 
   const api = typeof browser !== "undefined" ? browser : chrome;
@@ -174,22 +172,14 @@
   // ---- host permissions ------------------------------------------------------------
 
   // The match pattern for the server a provider's form points at, or null
-  // when it reaches no server from the browser.
+  // when it reaches no server from the browser: the worker's own rule
+  // (shared/extension-settings.js), for what is typed, else what is saved (an
+  // API's address has no field now, but an older setup may hold one), else
+  // the provider's own address.
   function originPatternFor(id) {
-    if (id === "anthropic") return ANTHROPIC_ORIGIN;
-    if (id !== "local" && id !== "openai") return null;
     const input = $(`${id}-baseUrl`);
-    // What is typed, else what is saved (an OpenAI address has no field now,
-    // but an older setup may hold one), else the provider's own address.
     const saved = (ext.settings.providers[id] || {}).baseUrl;
-    const raw = (input && input.value.trim()) || saved || (ext.settings.defaults[id] || {}).baseUrl;
-    try {
-      const url = new URL(raw);
-      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-      return `${url.protocol}//${url.hostname}/*`;
-    } catch {
-      return null;
-    }
+    return originPatternForProvider(id, (input && input.value.trim()) || saved || null);
   }
 
   // Must be called straight from a click, before anything is awaited, or the
@@ -217,7 +207,6 @@
   // connection (shared/helper-launcher.js); this page shows its state, asks
   // for the permission and shows the install command.
 
-  const HELPER_HOST = "dev.thomsonklee.leetcode_capture";
   const HELPER_PACKAGE = "leetcode-capture-helper";
   const NATIVE = { permissions: ["nativeMessaging"] };
   let helperInfo = null; // the worker's view, see background.js helperView
@@ -280,7 +269,7 @@
       };
       const timer = setTimeout(() => finish({ error: "The helper did not answer." }), 4000);
       try {
-        port = api.runtime.connectNative(HELPER_HOST);
+        port = api.runtime.connectNative(HELPER_HOST_NAME);
       } catch (err) {
         finish({ error: err && err.message ? err.message : "Could not start the helper." });
         return;
@@ -953,59 +942,10 @@
   // newest model of the tier when used (shared/model-aliases.js). "Other"
   // types an exact model name. The Claude and ChatGPT subscriptions can also
   // leave the choice to their own default; the API key needs a model.
-  // <names-sync> How every provider's models are named: the model's name and version ("Opus 5.5", "Sol 6.2",
-  // "Flash 3.8", "Grok 4.7"). The exact id is what is saved and sent. Keep this block the same as the naming in
-  // shared/profiles.js and shared/model-aliases.js (model-aliases.test.mjs compares them).
-  // The Claude subscription's aliases always mean the newest of their kind; they are named with the version that is
-  // newest in this release, as the API's models are.
-  const CLAUDE_LATEST = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
-  const titleWords = (text) => text.split("-").filter((w) => w && !/^\d{4}$/.test(w)).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("-");
-  function claudeApiName(model) {
-    const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)-(\d+)$/.exec(String(model));
-    return m ? `${m[1].charAt(0).toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : model;
-  }
-  function geminiName(model) {
-    const m = /^gemini-(\d+(?:\.\d+)*)-([a-z]+(?:-[a-z]+)*?)(-preview)?$/.exec(String(model));
-    return m ? `${titleWords(m[2])} ${m[1]}${m[3] ? " Preview" : ""}` : model;
-  }
-  function grokName(model) {
-    const m = /^grok-(\d+(?:\.\d+)*)((?:-[a-z0-9]+)*)$/.exec(String(model));
-    if (!m) return model;
-    const rest = m[2].split("-").filter((w) => w && !/^\d{4}$/.test(w)).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
-    return `Grok ${m[1]}${rest ? ` ${rest}` : ""}`;
-  }
-  const FALLBACK_NEWEST = { sol: "gpt-6.2-sol", astra: "gpt-6.2-astra", terra: "gpt-6.1-terra", luna: "gpt-6-luna" };
-  const tierLabel = (tier) => (tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : "");
-  function parseModelId(id) {
-    const m = typeof id === "string" ? /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/.exec(id) : null;
-    return m ? { version: m[1].split(".").map(Number), tier: m[2] } : null;
-  }
-  function newestInTier(tier, ids) {
-    let best = null;
-    for (const id of ids || []) {
-      const p = parseModelId(id);
-      if (!p || p.tier !== tier) continue;
-      const q = best && parseModelId(best);
-      let newer = !q;
-      for (let k = 0; q && k < Math.max(p.version.length, q.version.length); k += 1) {
-        if ((p.version[k] || 0) !== (q.version[k] || 0)) {
-          newer = (p.version[k] || 0) > (q.version[k] || 0);
-          break;
-        }
-      }
-      if (newer) best = id;
-    }
-    return best;
-  }
-  function openaiModelName(model, ids) {
-    const exact = parseModelId(model);
-    if (exact) return `${tierLabel(exact.tier)} ${exact.version.join(".")}`;
-    const tier = typeof model === "string" && /^[a-z]+$/.test(model) ? model : null;
-    if (!tier) return model;
-    const newest = parseModelId((ids && newestInTier(tier, ids)) || FALLBACK_NEWEST[tier]);
-    return newest ? `${tierLabel(tier)} ${newest.version.join(".")}` : tierLabel(tier);
-  }
-  // </names-sync>
+  // Every provider's models are named as the panel names them: the model's
+  // name and version ("Opus 5.5", "Sol 6.2", "Flash 3.8", "Grok 4.7"), from
+  // shared/profiles.js and shared/model-aliases.js. The exact id is what is
+  // saved and sent.
 
   const CLAUDE_PRESETS = [["", "Default"], ...Object.entries(CLAUDE_LATEST).map(([alias, id]) => [alias, claudeApiName(id)])];
   // The Anthropic API takes an exact model name. These are what it offers by default; the first is the default
@@ -1016,29 +956,12 @@
     gemini: ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview"],
     grok: ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"],
   };
-  // Only shown until a live list is read (no key yet, no helper, offline).
-  const FALLBACK_TIERS = ["sol", "astra", "terra", "luna"];
+  // FALLBACK_TIERS (shared/model-aliases.js) are only shown until a live
+  // list is read (no key yet, no helper, offline).
   const liveTiers = {}; // provider -> the tiers its live model list has
   const liveIds = {}; // provider -> the model ids that list has (for the versions the tiers mean)
   const apiModels = {}; // provider -> the model names its API lists for the key typed in the add row
   const tiersAskedAt = {}; // provider -> when the list was last asked for
-
-  // The tiers in a list of model IDs (gpt-<version>-<tier>), the ones with the
-  // newest models first. Same rule as shared/model-aliases.js's tiersFrom.
-  function tiersFrom(ids) {
-    const newest = new Map();
-    const cmp = (a, b) => {
-      for (let i = 0; i < Math.max(a.length, b.length); i += 1) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0);
-      return 0;
-    };
-    for (const id of ids) {
-      const m = typeof id === "string" ? /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/.exec(id) : null;
-      if (!m) continue;
-      const version = m[1].split(".").map(Number);
-      if (!newest.has(m[2]) || cmp(version, newest.get(m[2])) > 0) newest.set(m[2], version);
-    }
-    return [...newest.entries()].sort((a, b) => cmp(b[1], a[1]) || a[0].localeCompare(b[0])).map(([tier]) => tier);
-  }
 
   // What a provider's model dropdown offers right now.
   function presetsFor(provider) {
@@ -2061,10 +1984,29 @@
     if (!inBrowser) refreshAttention();
   }
 
+  // A validation message names the setting the way the code does
+  // ("baseUrl must be a full URL ..."); the student reads it the way the
+  // page labels it ("Server URL must be a full URL ..."), with long numbers
+  // grouped (2,000,000).
+  const ERROR_FIELD_LABELS = {
+    ...FIELD_LABELS,
+    localMaxHistoryTurns: "Exchanges a local model remembers",
+    autoClearContext: "Start fresh on each problem",
+  };
+  function readableError(error) {
+    let text = String((error && error.message) || "Something went wrong.");
+    const field = error && error.field;
+    if (field && Object.prototype.hasOwnProperty.call(ERROR_FIELD_LABELS, field) && text.startsWith(`${field} `)) {
+      text = `${ERROR_FIELD_LABELS[field]}${text.slice(field.length)}`;
+    }
+    text = text.replace(/\bbetween (\d+) and (\d+)\b/, (_, a, b) => `between ${Number(a).toLocaleString("en-US")} and ${Number(b).toLocaleString("en-US")}`);
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
   function failSave(error) {
     // Not saved, and the form keeps what was entered: fixing the field saves
     // again. Focus is not moved, since the student may be typing elsewhere.
-    showResult("save-result", "error", `Not saved. ${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}`);
+    showResult("save-result", "error", `Not saved. ${readableError(error)}`);
     const target = error.field === "model" ? $(`profile-${draftActive}-radio`) : error.field ? $(`${selected}-${error.field}`) : null;
     if (target) target.setAttribute("aria-invalid", "true");
     // A removal the helper refused leaves the key as it was.
@@ -2450,7 +2392,7 @@
       return;
     }
     ext = res.result;
-    catalog = ext.catalog;
+    catalog = PROVIDERS;
     try {
       const stored = await api.storage.local.get(BAR_STYLE_KEY);
       barByDifficulty = stored[BAR_STYLE_KEY] !== "green";

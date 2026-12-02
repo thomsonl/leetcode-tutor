@@ -14,6 +14,7 @@ import { probeServer, serverRoot } from './local-server.js';
 import { formatPinnedCode } from './code-ledger.js';
 import { normalizeConversation } from './conversation.js';
 import { TUTOR_SYSTEM_MESSAGE } from './tutor-prompt.js';
+import { STREAM_STALL_MS, WHOLE_REPLY_STALL_MS, fetchWithStallTimeout } from './stall-fetch.js';
 
 // How many tokens of the window are held back for the model's own thinking
 // and answer (see LocalBackend's class comment and companion.js's
@@ -156,6 +157,9 @@ export class LocalBackend {
     windowSetting = DEFAULT_WINDOW_SETTING,
     systemMessage = TUTOR_SYSTEM_MESSAGE,
     modelResolver = null,
+    // How long a request may go without receiving anything before it is
+    // stopped (stall-fetch.js); one number for both kinds, mostly for tests.
+    stallMs = null,
   }) {
     if (!model) {
       throw new Error(
@@ -167,6 +171,8 @@ export class LocalBackend {
     // Turns a saved model (a family such as "luna") into the newest real one
     // before a request; null leaves the model as it is.
     this.modelResolver = modelResolver;
+    this.streamStallMs = stallMs ?? STREAM_STALL_MS;
+    this.wholeReplyStallMs = stallMs ?? WHOLE_REPLY_STALL_MS;
     this.apiKey = apiKey;
     this.maxHistoryTurns = maxHistoryTurns;
     // Explicit 'native'/'openai' wins; null means "decide from the probe",
@@ -436,6 +442,12 @@ export class LocalBackend {
     return resolveReplyText({ content: raw.content, reasoning: raw.reasoning, finishReason: raw.finishReason, advice: '' });
   }
 
+  // fetch for a model request, stopped once the server sends nothing for a
+  // while (stall-fetch.js): `stream` says whether the reply comes in pieces.
+  modelFetch(stream, url, init) {
+    return fetchWithStallTimeout(url, init, { stallMs: stream ? this.streamStallMs : this.wholeReplyStallMs });
+  }
+
   // One request to the model, streamed when `onChunk` is given. Resolves to
   // the raw reply parts `{ content, reasoning, finishReason, promptTokens }`.
   // A subclass speaking another API (anthropic-backend.js) overrides only
@@ -488,7 +500,7 @@ export class LocalBackend {
   async requestOpenAI(onChunk, messages, { signal } = {}) {
     const stream = Boolean(onChunk);
     const send = (withUsage) =>
-      fetch(`${this.baseUrl}/chat/completions`, {
+      this.modelFetch(stream, `${this.baseUrl}/chat/completions`, {
         method: 'POST',
         signal,
         headers: {
@@ -519,7 +531,7 @@ export class LocalBackend {
         }
       }
     } catch (err) {
-      if (err.message.startsWith('local backend request failed')) throw err;
+      if (err.stalled || err.message.startsWith('local backend request failed')) throw err;
       throw new Error(`could not reach ${this.baseUrl} (${err.message})`);
     }
 
@@ -553,7 +565,7 @@ export class LocalBackend {
   async requestNative(onChunk, messages, { signal } = {}) {
     let response;
     try {
-      response = await fetch(`${this.nativeBaseUrl}/api/chat`, {
+      response = await this.modelFetch(Boolean(onChunk), `${this.nativeBaseUrl}/api/chat`, {
         method: 'POST',
         signal,
         headers: {
@@ -568,6 +580,7 @@ export class LocalBackend {
         }),
       });
     } catch (err) {
+      if (err.stalled) throw err;
       throw new Error(`could not reach ${this.nativeBaseUrl} (${err.message})`);
     }
 

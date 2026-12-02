@@ -5,8 +5,9 @@
 // capture to the tutor. Where it goes depends on the runtime chosen in the
 // options page: the extension's own background worker runs the tutor for a
 // local model or an API key (nothing leaves the browser except the request to
-// that provider), and otherwise the capture is POSTed to the local relay
-// server, as it always was. No other network calls are made from this script.
+// that provider), a provider that runs through the helper app gets the
+// capture POSTed to the local relay server, and with no model chosen it goes
+// nowhere. No other network calls are made from this script.
 
 (() => {
   const RELAY_URL = "http://localhost:8135/capture";
@@ -281,7 +282,7 @@
       url: window.location.href,
     };
 
-    if (await handToBackground(payload)) return;
+    if ((await handToBackground(payload)) !== "relay") return;
     try {
       await fetch(RELAY_URL, {
         method: "POST",
@@ -295,19 +296,25 @@
     }
   }
 
-  // The extension runtime: the background worker takes the capture itself
-  // and answers { handled: true }. Resolves false when it runs the tutor
-  // through the helper (the relay) instead, or cannot be asked (the extension
-  // was reloaded under this page, or this is not running as an extension).
+  // Asks the background worker what to do with a capture. Resolves to
+  //   "handled": it runs the tutor itself and took it (the extension runtime);
+  //   "relay":   a helper provider is chosen, so the capture goes to the relay;
+  //   "drop":    no model is chosen, or the worker cannot be asked (the
+  //              extension was reloaded under this page), so nothing is sent
+  //              anywhere: a student who set nothing up makes no request to
+  //              localhost at all.
+  // Only a page with no extension API at all (a test fixture that loads this
+  // script by hand) has the relay as its one way to the tutor.
   async function handToBackground(capture) {
     const runtime =
       (typeof browser !== "undefined" && browser.runtime) || (typeof chrome !== "undefined" && chrome.runtime) || null;
-    if (!runtime || !runtime.id || typeof runtime.sendMessage !== "function") return false;
+    if (!runtime || !runtime.id || typeof runtime.sendMessage !== "function") return "relay";
     try {
       const answer = await runtime.sendMessage({ type: "lc-tutor:capture", capture });
-      return Boolean(answer && answer.handled === true);
+      if (answer && answer.handled === true) return "handled";
+      return answer && answer.relay === true ? "relay" : "drop";
     } catch {
-      return false;
+      return "drop";
     }
   }
 
