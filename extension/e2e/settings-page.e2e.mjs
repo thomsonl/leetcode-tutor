@@ -588,7 +588,7 @@ await scenario('browser runtime, first run: choosing API key in the add form det
   await page.eval(`(() => { const m = document.getElementById('add-model'); m.value = 'claude-sonnet-5-5'; m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.click('#add-profile-button');
   await page.waitFor(SAVED, { what: 'the save' });
-  assert.match(await text(page, '#save-result'), /Claude API key, claude-sonnet-5-5/);
+  assert.match(await text(page, '#save-result'), /Claude API key, Sonnet 5.5/);
 });
 
 await scenario('browser runtime: a Claude key is saved in extension storage only, and never shown back', null, async (page) => {
@@ -596,7 +596,7 @@ await scenario('browser runtime: a Claude key is saved in extension storage only
   await useProvider(page, 'anthropic', '', secret);
   assert.equal(await page.eval(`document.getElementById('helper-card').hidden`), false, 'the Helper card is always there');
   await page.waitFor(SAVED, { what: 'the save' });
-  assert.match(await text(page, '#save-result'), /Claude API key, claude-opus-5-5/);
+  assert.match(await text(page, '#save-result'), /Claude API key, Opus 5.5/);
   assert.match(await text(page, '#providers'), /A key is saved/);
   assert.equal(await page.eval(`document.documentElement.outerHTML.includes(${JSON.stringify(secret)})`), false, 'the key is not in the page');
   const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
@@ -704,7 +704,7 @@ const focusedId = (page) => page.eval(`document.activeElement ? document.activeE
     await page.type('#add-apikey', 'sk-ant-e2e-claude-key-0000');
     await page.click('#add-profile-button');
     rows = await profileRows(page);
-    assert.deepEqual(rows.map((r) => r.name), ['qwen3:8b', 'Gemma', 'claude-opus-5-5']);
+    assert.deepEqual(rows.map((r) => r.name), ['qwen3:8b', 'Gemma', 'Opus 5.5']);
     assert.equal(rows[1].meta, 'Local model · gemma4:26b');
     await page.waitFor(SAVED, { what: 'the Claude model saved with its key' });
     assert.equal((await browser.serviceWorkerEval(`chrome.storage.local.get(null)`)).tutorSettings.profiles.length, 3);

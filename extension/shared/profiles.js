@@ -108,9 +108,17 @@ export const CLAUDE_ALIAS_NAMES = { sonnet: 'Sonnet', opus: 'Opus', haiku: 'Haik
 // The name of a model as people read it: the friendly name of a Claude alias,
 // the tier of an OpenAI model ("luna" -> "Luna", whatever tiers exist), else
 // the model as saved.
+// A Claude API model id as people read it, the way the other providers' models are named ("claude-opus-5-5" ->
+// "Opus 5.5"). An id that does not look like that is left as it is.
+export function claudeApiName(model) {
+  const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)-(\d+)$/.exec(String(model));
+  return m ? `${m[1].charAt(0).toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : model;
+}
+
 export function modelName(provider, model) {
   if (provider === 'claude' && Object.prototype.hasOwnProperty.call(CLAUDE_ALIAS_NAMES, model)) return CLAUDE_ALIAS_NAMES[model];
   if ((provider === 'openai' || provider === 'chatgpt') && tierOf(model)) return tierLabel(tierOf(model));
+  if (provider === 'anthropic') return claudeApiName(model);
   return model;
 }
 

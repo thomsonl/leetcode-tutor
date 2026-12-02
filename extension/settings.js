@@ -961,12 +961,13 @@
   ];
   // The Anthropic API takes an exact model name. These are what it offers by default; the first is the default
   // the worker uses, and "Other" types any other name.
-  const ANTHROPIC_PRESETS = [
-    ["claude-opus-5-5", "claude-opus-5-5"],
-    ["claude-sonnet-5-5", "claude-sonnet-5-5"],
-    ["claude-haiku-5-5", "claude-haiku-5-5"],
-    ["claude-fable-5-2", "claude-fable-5-2"],
-  ];
+  // Shown by the family and version like the other providers' models; the exact name is what is saved and sent.
+  // (The same naming as shared/profiles.js's claudeApiName.)
+  function claudeApiName(model) {
+    const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)-(\d+)$/.exec(String(model));
+    return m ? `${m[1].charAt(0).toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : model;
+  }
+  const ANTHROPIC_PRESETS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"].map((id) => [id, claudeApiName(id)]);
   // Only shown until a live list is read (no key yet, no helper, offline).
   const FALLBACK_TIERS = ["sol", "astra", "terra", "luna"];
   const liveTiers = {}; // provider -> the tiers its live model list has
@@ -1348,13 +1349,15 @@
   // Tutor tab's menu shows it (shared/profiles.js keeps the same names).
   function modelName(provider, model) {
     if ((provider === "openai" || provider === "chatgpt") && /^[a-z]+$/.test(model)) return tierLabel(model);
+    if (provider === "anthropic") return claudeApiName(model);
     const preset = provider === "claude" ? CLAUDE_PRESETS.find(([v]) => v && v === model) : null;
     return preset ? preset[1] : model;
   }
 
   function profileName(profile) {
     const model = profile.model ? modelName(profile.provider, profile.model) : null;
-    return profile.label || model || defaultModelOf(profile.provider) || (catalog[profile.provider] ? catalog[profile.provider].label : profile.provider);
+    const fallback = defaultModelOf(profile.provider);
+    return profile.label || model || (fallback ? modelName(profile.provider, fallback) : null) || (catalog[profile.provider] ? catalog[profile.provider].label : profile.provider);
   }
 
   function profileMeta(profile) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FALLBACK_NEWEST, FALLBACK_TIERS, canonicalModel, createOpenAIResolver, idsFromCodexCatalog, newestInTier, parseModelId, resolveFromIds, tierLabel, tierOf, tiersFrom } from './shared/model-aliases.js';
-import { cleanProfile, modelName } from './shared/profiles.js';
+import { claudeApiName, cleanProfile, modelName } from './shared/profiles.js';
 import { PROVIDERS } from './shared/providers.js';
 
 test('a plain gpt-<version>-<tier> id is understood; snapshots, variants and other names are not', () => {
@@ -130,4 +130,12 @@ test('a local model runs through the helper whenever one is available, and in th
   assert.equal(runtimeFor(claude), 'helper');
   setHelperAvailable(false);
   assert.equal(runtimeFor(local), 'extension');
+});
+
+test('a Claude API model is named by family and version, like the other providers\' models', () => {
+  assert.equal(claudeApiName('claude-opus-5-5'), 'Opus 5.5');
+  assert.equal(claudeApiName('claude-fable-5-2'), 'Fable 5.2');
+  assert.equal(modelName('anthropic', 'claude-sonnet-5-5'), 'Sonnet 5.5');
+  assert.equal(claudeApiName('claude-3-5-sonnet-20241022'), 'claude-3-5-sonnet-20241022', 'an id that does not look like that stays as it is');
+  assert.equal(modelName('openai', 'claude-opus-5-5'), 'claude-opus-5-5', 'only the Claude API is renamed');
 });
