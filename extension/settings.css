@@ -316,7 +316,9 @@ html { scrollbar-gutter: stable; }
 .masked-key .key-input::selection { background: color-mix(in srgb, var(--text) 25%, transparent); }
 .masked-key .key-shown { position: absolute; inset: 1px 11px; display: flex; align-items: center; overflow: hidden; white-space: pre; pointer-events: none; color: var(--text); font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; }
 
-/* The local server's address, context window and key: shared by every local model, so they live in Advanced. */
+/* The local server's address, context window, key and history length: shared by every local model, so one
+   group in Advanced that is always there and folds away. */
 .local-server { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.local-server[hidden] { display: none; }
-.group-title { margin: 0 0 12px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.local-server > summary { cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 600; list-style-position: inside; }
+.local-server[open] > summary { margin-bottom: 12px; }
+.local-server .toggle.number { padding-bottom: 0; }

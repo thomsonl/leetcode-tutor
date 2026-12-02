@@ -1163,17 +1163,6 @@
       })
     );
     // "Save Submit reviews to Obsidian" is left out of the page for now (a later update); the setting itself is untouched.
-    const locked = !inBrowser && helperLocked("localMaxHistoryTurns");
-    const num = h(
-      "div",
-      { class: "toggle number" },
-      h("label", { for: "localMaxHistoryTurns", text: "Exchanges a local model remembers (0 = all)" }),
-      h("input", { type: "number", id: "localMaxHistoryTurns", min: "0", max: "100", value: String(o.localMaxHistoryTurns), disabled: locked }),
-      null
-    );
-    const note = locked ? lockNote("localMaxHistoryTurns") : null;
-    if (note) num.appendChild(note);
-    box.appendChild(num);
   }
 
   // Runs `draw`, which rebuilds part of the page, and puts the focus back on
@@ -1224,20 +1213,26 @@
   }
 
   // The local server group in Advanced: there while a local model is saved, selected or being added.
-  function renderLocalServer(onlyIfChanged = false) {
-    const box = $("local-server");
-    if (!box || !catalog || !catalog.local) return;
-    // Follows the card on a first run (a subscription or API key being added needs no server), and a saved local model.
-    const needed = cardProviderNow() === "local" || draftProfiles.some((p) => p.provider === "local") || (addProvider === "local" && addOpen);
-    // Redrawing the add row must not rebuild fields being typed in: only a change in whether the group shows does.
-    if (onlyIfChanged && needed === !box.hidden) return;
+  function renderLocalServer() {
     const fields = $("local-server-fields");
+    if (!fields || !catalog || !catalog.local) return;
     const typed = {};
     for (const el of fields.querySelectorAll("input[id]")) if (!el.disabled) typed[el.id] = el.value;
-    box.hidden = !needed;
     fields.textContent = "";
-    if (!needed) return;
     fields.appendChild(providerCard("local"));
+    // How many exchanges a local model is sent each turn belongs with the server it runs on.
+    const inBrowser = runtimeOf(selected) === "extension";
+    const o = inBrowser ? ext.settings.options : helper ? helper.settings.options : { localMaxHistoryTurns: 6 };
+    const locked = !inBrowser && helperLocked("localMaxHistoryTurns");
+    const num = h(
+      "div",
+      { class: "toggle number" },
+      h("label", { for: "localMaxHistoryTurns", text: "Exchanges a local model remembers (0 = all)" }),
+      h("input", { type: "number", id: "localMaxHistoryTurns", min: "0", max: "100", value: String(o.localMaxHistoryTurns), disabled: locked })
+    );
+    const note = locked ? lockNote("localMaxHistoryTurns") : null;
+    if (note) num.appendChild(note);
+    fields.appendChild(num);
     for (const [elId, v] of Object.entries(typed)) {
       const el = $(elId);
       if (el && !el.disabled) el.value = v;
@@ -1762,7 +1757,6 @@
     if (addProvider === "local") row.appendChild(h("p", { class: "hint add-note", id: "local-models-note", text: modelsNote.local || "" }));
     renderSignInLight();
     // The local server settings follow the add row's type.
-    renderLocalServer(true);
     // Picking a provider put the start of its key in the field: the cursor goes there, ready for the rest.
     if (focusKey && $("add-apikey")) {
       const input = $("add-apikey");
@@ -1893,7 +1887,7 @@
   // The patch for the companion (helper runtime), in its own shape.
   function helperPatch(plan) {
     const id = selected;
-    const patch = { provider: helperLocked("provider") ? undefined : id, providers: { [id]: collectFields(id) }, options: collectOptions(false) };
+    const patch = { provider: helperLocked("provider") ? undefined : id, providers: { ...(runtimeOf("local") === "helper" ? localServerFields() : {}), [id]: collectFields(id) }, options: collectOptions(false) };
     if (plan) {
       patch.profiles = helperProfiles(plan.profiles);
       if (patch.profiles.some((p) => p.id === plan.activeProfile) && !helperLocked("provider") && !helperLocked("model")) patch.activeProfile = plan.activeProfile;
@@ -1902,9 +1896,18 @@
   }
 
   // The patch for the extension (browser runtime).
+  // The local server's address, window and key as typed in Advanced, for a save made while another provider is
+  // selected (the model is never touched: it is chosen in the list).
+  function localServerFields() {
+    if (selected === "local" || !$("local-baseUrl")) return {};
+    const fields = collectFields("local");
+    delete fields.model;
+    return { local: fields };
+  }
+
   function extensionPatch(plan) {
     const id = selected;
-    const patch = { provider: id, runtime: "extension", providers: { [id]: collectFields(id) }, options: collectOptions(true) };
+    const patch = { provider: id, runtime: "extension", providers: { ...localServerFields(), [id]: collectFields(id) }, options: collectOptions(true) };
     if (plan) Object.assign(patch, plan);
     return patch;
   }
@@ -2030,6 +2033,17 @@
       saveAgain = true;
       return;
     }
+    // The last model was removed: nothing is chosen any more. (Saving the form would put the selected provider
+    // back as a model.)
+    if (draftProfiles.length === 0 && ((ext && ext.settings.provider) || (helper && helper.settings.profiles && helper.settings.profiles.length))) {
+      saving = true;
+      try {
+        await clearModels();
+      } finally {
+        saving = false;
+      }
+      return;
+    }
     // Waiting for the helper: the form is dimmed and changes are kept
     // in the draft until it runs (the page saves them then).
     if (!usable(selected)) {
@@ -2052,6 +2066,28 @@
       saveAgain = false;
       saveSoon(0);
     }
+  }
+
+  // Removing the last model leaves nothing chosen, as on a first run. Saved keys and server settings are kept.
+  async function clearModels() {
+    showResult("save-result", "", "Saving...");
+    const res = await worker("lc-tutor:settings-save", { patch: { provider: null, profiles: [], activeProfile: null } });
+    if (!res.ok) {
+      failSave(res.error);
+      return;
+    }
+    ext = res.result;
+    loadDraft(ext.settings);
+    // The helper keeps its own copy of the list, which would bring the models back on the next visit.
+    if (helper) {
+      const emptied = await rpc("setProfiles", { profiles: [] });
+      if (emptied.ok) helper = emptied.result;
+    }
+    selected = helper && helperChosen() ? helper.settings.provider : "local";
+    addOpen = false;
+    clearResults();
+    render();
+    showResult("save-result", "ok", "Removed. No model is set up.");
   }
 
   // The provider needs a key that is neither saved nor typed.
@@ -2113,7 +2149,7 @@
     // The extension remembers that this provider runs through the helper, so
     // captures and the Tutor panel go to the relay.
     const provider = helper.settings.provider;
-    const routed = await worker("lc-tutor:settings-save", { patch: { provider, runtime: "helper", ...plan } });
+    const routed = await worker("lc-tutor:settings-save", { patch: { provider, runtime: "helper", ...(runtimeOf("local") === "extension" && Object.keys(localServerFields()).length ? { providers: localServerFields() } : {}), ...plan } });
     if (routed.ok) {
       ext = routed.result;
       loadDraft(ext.settings);

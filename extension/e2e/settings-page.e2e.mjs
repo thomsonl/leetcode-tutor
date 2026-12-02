@@ -198,19 +198,19 @@ const until = async (check, what, ms = 10000) => {
 // row yet the header names it ("Not saved yet: Claude subscription").
 const selectedProvider = (page) => page.eval(`(() => { const meta = document.querySelector('#profiles .profile[data-default] .profile-meta'); return meta ? meta.textContent.split(' · ')[0] : document.getElementById('connection-text').textContent.replace(/^[^:]*: /, '').split(',')[0]; })()`);
 
-await scenario('browser runtime, first run: choosing a subscription provider to add hides the local server fields and Test connection', null, async (page) => {
+await scenario('browser runtime, first run: choosing a subscription provider to add hides Test connection, while the Local server group in Advanced is always there', null, async (page) => {
   await page.eval(`(() => { if (!document.getElementById('add-provider')) document.getElementById('add-toggle').click(); })()`);
   await page.waitFor(`document.getElementById('add-provider')`, { what: 'the add form' });
   const pick = (provider) => page.eval(`(() => { const t = document.getElementById('add-type'); t.value = ((v) => ['anthropic', 'openai', 'gemini', 'grok'].includes(v) ? 'api' : v === 'local' ? 'local' : 'subscription')(${JSON.stringify(provider)}); t.dispatchEvent(new Event('change', { bubbles: true })); const s = document.getElementById('add-provider'); s.value = ${JSON.stringify(provider)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   const fieldsShown = () => page.eval(`({ url: Boolean(document.getElementById('local-baseUrl')), ctx: Boolean(document.getElementById('local-contextTokens')), key: Boolean(document.getElementById('local-apiKey')), test: !document.getElementById('test').closest('.actions').hidden })`);
   await pick('local');
-  assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: true }, 'the local model keeps its fields');
+  assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: true }, 'the local model keeps its fields and its test');
   await pick('claude');
-  assert.deepEqual(await fieldsShown(), { url: false, ctx: false, key: false, test: false }, 'a subscription needs none of them, nor a test');
+  assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: false }, 'a subscription needs no test, and the Local server group stays in Advanced');
   await pick('chatgpt');
-  assert.deepEqual(await fieldsShown(), { url: false, ctx: false, key: false, test: false });
+  assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: false });
   await pick('local');
-  assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: true }, 'and they come back for a local model');
+  assert.deepEqual(await fieldsShown(), { url: true, ctx: true, key: true, test: true }, 'and the test comes back for a local model');
 });
 
 await scenario('first run shows the historic default (Claude subscription) and the running provider', companion(), async (page) => {
@@ -528,7 +528,6 @@ function stubServer({ status = 200 } = {}) {
     assert.equal(await page.eval(`document.getElementById('offline').hidden`), true, 'no helper warning');
     assert.match(await text(page, '#local-server'), /OLLAMA_ORIGINS=chrome-extension:\/\//);
     await page.type('#local-baseUrl', model.url);
-    await startLocal(page);
   await page.click('#local-find');
     await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions from the stub' });
     await pickLocalModel(page, 'qwen3:8b');
@@ -549,6 +548,27 @@ function stubServer({ status = 200 } = {}) {
     await page.screenshot(path.join(shots, 'browser-local-dark.png'), { scheme: 'dark' });
     await page.screenshot(path.join(shots, 'browser-local-light.png'), { scheme: 'light' });
   });
+
+  await scenario('removing the last model clears the setup, and it stays cleared after a reload', null, async (page) => {
+    await startLocal(page);
+    await page.type('#local-baseUrl', model.url);
+    await page.click('#local-find');
+    await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions from the stub' });
+    await pickLocalModel(page, 'qwen3:8b');
+    await page.waitFor(SAVED, { what: 'the save', timeout: 20000 });
+    const rows = await profileRows(page);
+    assert.equal(rows.length, 1);
+    await page.click(`#profile-${rows[0].id}-remove`);
+    await page.waitFor(`document.getElementById('save-result').textContent === 'Removed. No model is set up.'`, { what: 'the removal to be saved', timeout: 20000 });
+    assert.equal((await profileRows(page)).length, 0, 'the row is gone and stays gone');
+    const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
+    assert.equal(stored.tutorSettings.provider, null);
+    assert.deepEqual(stored.tutorSettings.profiles, []);
+    assert.equal(await page.eval(`Boolean(document.getElementById('add-provider'))`), true, 'the add row is open again');
+    await page.send('Page.reload');
+    await page.waitFor(`document.getElementById('connection-text').textContent === 'Helper not set up'`, { what: 'the reload' });
+    assert.equal((await profileRows(page)).length, 0, 'still no model after a reload');
+  });
   model.server.close();
 }
 
@@ -557,7 +577,7 @@ await scenario('browser runtime, first run: choosing API key in the add form det
   await page.waitFor(`document.getElementById('add-provider')`, { what: 'the add form' });
   await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.waitFor(`document.getElementById('add-apikey')`, { what: 'the API key field' });
-  assert.deepEqual(await page.eval(`({ url: Boolean(document.getElementById('local-baseUrl')), ctx: Boolean(document.getElementById('local-contextTokens')), ollama: /OLLAMA_ORIGINS/.test(document.getElementById('providers').textContent) })`), { url: false, ctx: false, ollama: false }, 'no local server fields');
+  assert.deepEqual(await page.eval(`({ inModelCard: /OLLAMA_ORIGINS/.test(document.getElementById('providers').textContent), group: document.getElementById('local-server').tagName, folded: !document.getElementById('local-server').open })`), { inModelCard: false, group: 'DETAILS', folded: true }, 'the local server settings are a folded group in Advanced, not in the Model card');
   await page.type('#add-apikey', 'sk-ant-FIRST-RUN-KEY-123456');
   const options = await page.eval(`(() => { const m = document.getElementById('add-model'); return m.tagName + ':' + [...m.options].map((o) => o.value).join(','); })()`);
   assert.match(options, /^SELECT:claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5,claude-fable-5-2,/, options);
@@ -880,6 +900,18 @@ await scenario('API type starts on no provider, picking one fills in the start o
   await page.click('#add-profile-button');
   assert.match(await text(page, '#profiles-note'), /Paste your OpenAI API key/, 'the start of a key alone is not a key');
   await page.screenshot(path.join(shots, 'api-row.png'), { width: 1100, height: 700 });
+});
+
+await scenario('local server settings edited in Advanced while a subscription is selected are saved too, and the history length sits in that group', companion({ stored: applyPatch(emptySettings(), { provider: 'claude' }) }), async (page) => {
+  assert.equal(await page.eval(`document.querySelector('#local-server #localMaxHistoryTurns') !== null && document.querySelector('#behavior #localMaxHistoryTurns') === null`), true, 'the exchanges setting is in the Local server group');
+  await page.eval(`document.getElementById('local-server').open = true`);
+  await page.type('#local-baseUrl', 'http://localhost:1234/v1');
+  await leave(page, '#local-baseUrl');
+  await page.waitFor(SAVED, { what: 'the save' });
+  const stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
+  assert.equal(stored.tutorSettings.providers.local.baseUrl, 'http://localhost:1234/v1', 'the local server address is saved');
+  assert.equal(stored.tutorSettings.providers.local.model, null, 'the local model is never overwritten from there');
+  await page.screenshot(path.join(shots, 'local-server-advanced.png'), { width: 1100, height: 900 });
 });
 
 // ---- live: the real relay and companion ------------------------------------------
