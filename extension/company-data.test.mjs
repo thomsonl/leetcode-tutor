@@ -89,3 +89,42 @@ test('the company list is cached too', async () => {
   await data.companies();
   assert.equal(calls.length, 1);
 });
+
+test('with nothing cached and the snapshot unreachable, the copy shipped with the extension is used', async () => {
+  const store = {};
+  const fetch = async (url) => {
+    if (url.startsWith('https://data.example/')) return { ok: false, status: 404, text: async () => '' };
+    const file = url.split('/').pop();
+    const body = file === 'index.json' ? index : file === 'google.json' ? google : null;
+    return body ? { ok: true, status: 200, text: async () => JSON.stringify(body) } : { ok: false, status: 404, text: async () => '' };
+  };
+  const storage = { get: async () => ({ ...store }), set: async (o) => Object.assign(store, o) };
+  const data = createCompanyData({ fetch, storage, base: 'https://data.example', seedBase: 'chrome-extension://id/company-data-seed' });
+  const list = await data.companies();
+  assert.equal(list.ok, true);
+  assert.equal(list.bundled, true);
+  assert.equal(list.stale, false);
+  assert.deepEqual(list.data.companies.map((c) => c.slug), ['google']);
+  const one = await data.company('google');
+  assert.equal(one.ok && one.bundled, true);
+  assert.equal(store[CACHE_KEY], undefined, 'the bundled copy is not cached');
+  const missing = await data.company('nope');
+  assert.equal(missing.ok, false, 'a company in neither place is still an error');
+});
+
+test('a cached copy beats the bundled one when the snapshot is unreachable', async () => {
+  const { data } = setup({ routes: { 'index.json': index } });
+  await data.companies();
+  const store = {};
+  const dead = createCompanyData({
+    fetch: async () => ({ ok: false, status: 500, text: async () => '' }),
+    storage: { get: async () => ({ [CACHE_KEY]: { index: { at: 1, data: validateIndex(index) }, companies: {} } }), set: async () => {} },
+    base: 'https://data.example',
+    seedBase: 'chrome-extension://id/company-data-seed',
+    now: () => 1 + 2 * DAY_MS,
+  });
+  const r = await dead.companies();
+  assert.equal(r.stale, true);
+  assert.equal(r.bundled, undefined);
+  void store;
+});

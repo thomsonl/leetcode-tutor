@@ -160,7 +160,7 @@ try {
     check(await options.eval(`document.getElementById('add-type').value === 'subscription' && document.getElementById('add-provider').value === 'claude'`), 'the add row starts on a Claude subscription');
     check(await options.eval(`!document.querySelector('#providers .provider-hint')`), 'no sign-in hint text');
     await options.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'local'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    const providers = await options.eval(`document.getElementById('providers').textContent`);
+    const providers = await options.eval(`document.getElementById('local-server').textContent`);
     check(providers.includes(`OLLAMA_ORIGINS=chrome-extension://${browser.extensionId}`), 'the hint does not carry this extension id');
     await options.screenshot(path.join(shots, 'options-first-run-dark.png'), { width: 1280, height: 900 });
     options.close();

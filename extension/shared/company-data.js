@@ -12,6 +12,8 @@
 //   fetch:   the platform fetch
 //   storage: { get(keys), set(items) } (storage.local)
 //   base:    where the snapshot is served, no trailing slash
+//   seedBase: where the copy shipped inside the extension is (optional); used when the daily snapshot cannot be
+//            fetched and nothing is cached, so the lists work before the first daily build and offline
 //   now:     () => ms since the epoch
 //
 // Results are { ok: true, data, stale, fetchedAt } or { ok: false, error }.
@@ -57,7 +59,7 @@ export function validateCompany(raw, slug) {
   return Object.keys(timeframes).length ? { schema: SCHEMA, slug, name: raw.name, timeframes } : null;
 }
 
-export function createCompanyData({ fetch, storage, base, now = Date.now, ttlMs = DAY_MS, log = () => {} }) {
+export function createCompanyData({ fetch, storage, base, seedBase = null, now = Date.now, ttlMs = DAY_MS, log = () => {} }) {
   async function readCache() {
     try {
       const stored = await storage.get([CACHE_KEY]);
@@ -79,7 +81,18 @@ export function createCompanyData({ fetch, storage, base, now = Date.now, ttlMs 
   }
 
   // entry: the cached { at, data } or undefined; fetchNew: () => data.
-  async function fresh(entry, fetchNew, save) {
+  // A result straight from the copy shipped with the extension (never cached: it is already local).
+  async function fromSeed(file, validate) {
+    if (!seedBase) return null;
+    try {
+      return { ok: true, data: await download(`${seedBase}/${file}`, validate), stale: false, fetchedAt: null, bundled: true };
+    } catch (err) {
+      log(`company data (bundled copy): ${err.message}`);
+      return null;
+    }
+  }
+
+  async function fresh(entry, fetchNew, save, seed) {
     const t = now();
     if (entry && t - entry.at < ttlMs) return { ok: true, data: entry.data, stale: false, fetchedAt: entry.at };
     try {
@@ -89,6 +102,8 @@ export function createCompanyData({ fetch, storage, base, now = Date.now, ttlMs 
     } catch (err) {
       log(`company data: ${err.message}`);
       if (entry) return { ok: true, data: entry.data, stale: true, fetchedAt: entry.at };
+      const bundled = seed ? await seed() : null;
+      if (bundled) return bundled;
       return { ok: false, error: `Could not load company lists: ${err.message}` };
     }
   }
@@ -99,7 +114,7 @@ export function createCompanyData({ fetch, storage, base, now = Date.now, ttlMs 
       return fresh(cache.index, () => download(`${base}/index.json`, validateIndex), async (entry) => {
         cache.index = entry;
         await storage.set({ [CACHE_KEY]: cache });
-      });
+      }, () => fromSeed('index.json', validateIndex));
     },
     async company(slug) {
       if (!SLUG.test(String(slug))) return { ok: false, error: 'Unknown company.' };
@@ -110,7 +125,7 @@ export function createCompanyData({ fetch, storage, base, now = Date.now, ttlMs 
         const keep = Object.entries(cache.companies).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_CACHED_COMPANIES);
         cache.companies = Object.fromEntries(keep);
         await storage.set({ [CACHE_KEY]: cache });
-      });
+      }, () => fromSeed(`${slug}.json`, (raw) => validateCompany(raw, slug)));
     },
   };
 }

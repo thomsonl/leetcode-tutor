@@ -1,0 +1,1 @@
+{"schema":1,"slug":"appfolio","name":"AppFolio","timeframes":{"all":[[146,"lru-cache","LRU Cache","M",100],[359,"logger-rate-limiter","Logger Rate Limiter","E",100],[380,"insert-delete-getrandom-o1","Insert Delete GetRandom O(1)","M",100],[1293,"shortest-path-in-a-grid-with-obstacles-elimination","Shortest Path in a Grid with Obstacles Elimination","H",100]]}}

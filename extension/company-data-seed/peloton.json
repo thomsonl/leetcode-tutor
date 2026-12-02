@@ -1,0 +1,1 @@
+{"schema":1,"slug":"peloton","name":"Peloton","timeframes":{"all":[[381,"insert-delete-getrandom-o1-duplicates-allowed","Insert Delete GetRandom O(1) - Duplicates allowed","H",100],[380,"insert-delete-getrandom-o1","Insert Delete GetRandom O(1)","M",95.1],[811,"subdomain-visit-count","Subdomain Visit Count","M",75]]}}

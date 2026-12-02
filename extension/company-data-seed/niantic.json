@@ -1,0 +1,1 @@
+{"schema":1,"slug":"niantic","name":"Niantic","timeframes":{"all":[[8,"string-to-integer-atoi","String to Integer (atoi)","M",100],[146,"lru-cache","LRU Cache","M",89.1],[287,"find-the-duplicate-number","Find the Duplicate Number","M",89.1],[1087,"brace-expansion","Brace Expansion","M",89.1],[49,"group-anagrams","Group Anagrams","M",87.5]]}}

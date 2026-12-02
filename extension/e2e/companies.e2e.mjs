@@ -163,15 +163,16 @@ try {
     page.close();
   });
 
-  await scenario('a failed download shows a message and Try again', async () => {
+  await scenario('a failed download falls back to the lists shipped with the extension, so the tab still works', async () => {
     await browser.serviceWorkerEval(`chrome.storage.local.remove('companyDataCache')`);
     failDownloads = true;
     const page = await open('#companies');
-    await page.waitFor(`document.querySelector('#companies-retry')`, { what: 'the error with Try again' });
-    check((await page.eval(`document.querySelector('#panel-companies [role="alert"]').textContent`)).startsWith('Could not load company lists'), 'message');
+    await page.waitFor(`document.querySelector('.company')`, { what: 'the grid from the bundled lists' });
+    check(await page.eval(`!document.querySelector('#panel-companies [role="alert"]')`), 'no error is shown');
+    // A company opens from the bundled copy too.
+    await page.eval(`document.querySelector('.company').click()`);
+    await page.waitFor(`document.querySelector('#panel-companies .problem-list li')`, { what: 'the problem list' });
     failDownloads = false;
-    await page.click('#companies-retry');
-    await page.waitFor(`document.querySelector('.company')`, { what: 'the grid after retrying' });
     page.close();
   });
 } finally {

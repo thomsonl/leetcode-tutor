@@ -157,8 +157,9 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 
 .toggle { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .toggle:first-child { border-top: 0; padding-top: 0; }
-.toggle input { margin: 3px 0 0; accent-color: var(--green); grid-row: span 2; }
-.toggle label { font-weight: 500; }
+/* The box is centred on the label's first line (20px tall), not hung from its top. */
+.toggle input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--green); grid-row: span 2; }
+.toggle label { font-weight: 500; line-height: 20px; }
 .toggle .hint { grid-column: 2; }
 .toggle.number { grid-template-columns: 1fr 96px; }
 .toggle.number .hint { grid-column: 1; }
@@ -313,3 +314,8 @@ html { scrollbar-gutter: stable; }
 .masked-key .key-input::placeholder { font-family: inherit; color: var(--muted); }
 .masked-key .key-input::selection { background: color-mix(in srgb, var(--text) 25%, transparent); }
 .masked-key .key-shown { position: absolute; inset: 1px 11px; display: flex; align-items: center; overflow: hidden; white-space: pre; pointer-events: none; color: var(--text); font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; }
+
+/* The local server's address, context window and key: shared by every local model, so they live in Advanced. */
+.local-server { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.local-server[hidden] { display: none; }
+.group-title { margin: 0 0 12px; font-size: 14px; line-height: 20px; font-weight: 600; }

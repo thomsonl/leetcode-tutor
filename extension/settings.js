@@ -1162,15 +1162,7 @@
         locked: !inBrowser && helperLocked("autoClearContext"),
       })
     );
-    box.appendChild(
-      toggle(
-        "vaultAutoSummary",
-        "Save Submit reviews to Obsidian",
-        inBrowser ? "Needs the helper app." : "",
-        inBrowser ? false : o.vaultAutoSummary,
-        { locked: !inBrowser && helperLocked("vaultAutoSummary"), disabled: inBrowser }
-      )
-    );
+    // "Save Submit reviews to Obsidian" is left out of the page for now (a later update); the setting itself is untouched.
     const locked = !inBrowser && helperLocked("localMaxHistoryTurns");
     const num = h(
       "div",
@@ -1231,6 +1223,27 @@
     return firstRun && addNeedsNothing ? addProvider : selected;
   }
 
+  // The local server group in Advanced: there while a local model is saved, selected or being added.
+  function renderLocalServer(onlyIfChanged = false) {
+    const box = $("local-server");
+    if (!box || !catalog || !catalog.local) return;
+    // Follows the card on a first run (a subscription or API key being added needs no server), and a saved local model.
+    const needed = cardProviderNow() === "local" || draftProfiles.some((p) => p.provider === "local") || (addProvider === "local" && addOpen);
+    // Redrawing the add row must not rebuild fields being typed in: only a change in whether the group shows does.
+    if (onlyIfChanged && needed === !box.hidden) return;
+    const fields = $("local-server-fields");
+    const typed = {};
+    for (const el of fields.querySelectorAll("input[id]")) if (!el.disabled) typed[el.id] = el.value;
+    box.hidden = !needed;
+    fields.textContent = "";
+    if (!needed) return;
+    fields.appendChild(providerCard("local"));
+    for (const [elId, v] of Object.entries(typed)) {
+      const el = $(elId);
+      if (el && !el.disabled) el.value = v;
+    }
+  }
+
   function drawAll() {
     const fieldset = $("providers");
     const cardProvider = cardProviderNow();
@@ -1239,13 +1252,15 @@
       for (const el of fieldset.querySelectorAll("input[id]")) if (el.type !== "radio" && el.type !== "checkbox" && !el.disabled) typed[el.id] = el.value;
     }
     for (const node of [...fieldset.children]) if (node.tagName !== "LEGEND") node.remove();
-    if (catalog[cardProvider]) fieldset.appendChild(providerCard(cardProvider));
+    // A local model's server settings are shared by every local model, so they are drawn in Advanced.
+    if (catalog[cardProvider] && cardProvider !== "local") fieldset.appendChild(providerCard(cardProvider));
     drawnProvider = cardProvider;
     for (const [elId, v] of Object.entries(typed)) {
       const el = $(elId);
       if (el && el.type !== "radio" && el.type !== "checkbox" && !el.disabled) el.value = v;
     }
     renderBehavior();
+    renderLocalServer();
     renderHelper();
     renderSignInLight();
     renderOffline();
@@ -1746,6 +1761,8 @@
     );
     if (addProvider === "local") row.appendChild(h("p", { class: "hint add-note", id: "local-models-note", text: modelsNote.local || "" }));
     renderSignInLight();
+    // The local server settings follow the add row's type.
+    renderLocalServer(true);
     // Picking a provider put the start of its key in the field: the cursor goes there, ready for the rest.
     if (focusKey && $("add-apikey")) {
       const input = $("add-apikey");
@@ -1866,7 +1883,6 @@
   function collectOptions(inBrowser) {
     const options = {};
     if (inBrowser || !helperLocked("autoClearContext")) options.autoClearContext = $("autoClearContext").checked;
-    if (!inBrowser && !helperLocked("vaultAutoSummary")) options.vaultAutoSummary = $("vaultAutoSummary").checked;
     if (inBrowser || !helperLocked("localMaxHistoryTurns")) {
       const turns = $("localMaxHistoryTurns").value.trim();
       options.localMaxHistoryTurns = turns === "" ? null : Number(turns);
@@ -1943,7 +1959,7 @@
     say(names.length ? `Found ${names.filter((n) => !NOT_CHAT.test(n)).length} models you can chat with.` : res.result.message || "No models found.");
     // Keep what is typed in the other fields across the redraw.
     const keep = {};
-    for (const el of document.querySelectorAll("#providers input[id], #providers select[id]")) keep[el.id] = el.value;
+    for (const el of document.querySelectorAll("#providers input[id], #providers select[id], #local-server input[id]")) keep[el.id] = el.value;
     render();
     for (const [elId, v] of Object.entries(keep)) {
       const el = $(elId);
@@ -2117,10 +2133,10 @@
   // field (a save from one field's "change" lands while the next is open).
   function renderAfterSave() {
     const active = document.activeElement;
-    const typing = active && active.closest && active.closest("#providers, #behavior") && active.id ? active : null;
+    const typing = active && active.closest && active.closest("#providers, #behavior, #local-server") && active.id ? active : null;
     const keep = {};
     if (typing) {
-      for (const el of document.querySelectorAll("#providers input[id], #providers select[id], #behavior input[id]")) {
+      for (const el of document.querySelectorAll("#providers input[id], #providers select[id], #behavior input[id], #local-server input[id]")) {
         // A key that was saved is shown as saved; one being typed stays.
         if (/-apiKey$/.test(el.id) && el !== active) continue;
         keep[el.id] = el.type === "checkbox" ? el.checked : el.value;
@@ -2429,7 +2445,7 @@
   // it is left or chosen. (The add row, the Helper card and the prompts are
   // not saved this way.) The saved note goes as soon as something changes.
   $("form").addEventListener("change", (e) => {
-    if (!(e.target instanceof Element) || !e.target.closest("#providers, #behavior")) return;
+    if (!(e.target instanceof Element) || !e.target.closest("#providers, #behavior, #local-server")) return;
     if ($("save-result").getAttribute("data-kind") === "ok") showResult("save-result", "", "");
     saveSoon();
   });

@@ -237,7 +237,7 @@ await scenario('a saved local model fills the form, and "Find models" suggests w
   assert.equal(await page.eval(`document.getElementById('local-model')`), null, 'the card has no second model picker');
   assert.equal(await value(page, '#local-baseUrl'), 'http://localhost:11434/v1');
   assert.equal(await value(page, '#local-contextTokens'), '8192');
-  assert.equal(await page.eval(`document.getElementById('vaultAutoSummary').checked`), true);
+  assert.equal(await page.eval(`document.getElementById('vaultAutoSummary')`), null, 'the Obsidian option is left out for now');
   await startLocal(page);
   await page.click('#local-find');
   await page.waitFor(`/Found 2/.test(document.getElementById('local-models-note').textContent)`, { what: 'model suggestions' });
@@ -303,9 +303,8 @@ await scenario('environment variables lock their fields and are never sent back 
   env: { COMPANION_BACKEND: 'local', COMPANION_MODEL: 'env-model', VAULT_AUTO_SUMMARY: '1' },
 }), async (page) => {
   assert.equal(await page.eval(`document.getElementById('local-model')`), null, 'no model picker in the card');
-  assert.match(await text(page, '#providers'), /Set by COMPANION_MODEL in your environment/);
+  assert.match(await text(page, '#local-server'), /Set by COMPANION_MODEL in your environment/);
   assert.equal(await page.eval(`document.getElementById('helper-card').hidden`), false, 'an existing helper setup stays on the helper');
-  assert.equal(await page.eval(`document.getElementById('vaultAutoSummary').disabled`), true);
   // The locked option is not editable, so the change that saves is another field's.
   await page.type('#local-contextTokens', '16384');
   await leave(page, '#local-contextTokens');
@@ -313,7 +312,7 @@ await scenario('environment variables lock their fields and are never sent back 
   const patch = lastCall(page, 'save').body.params.patch;
   assert.equal(patch.provider, undefined, 'a locked provider is not sent');
   assert.equal('model' in patch.providers.local, false, 'a locked model is not sent');
-  assert.equal('vaultAutoSummary' in patch.options, false, 'a locked option is not sent');
+  assert.equal('vaultAutoSummary' in patch.options, false, 'the left-out option is not sent');
   await page.screenshot(path.join(shots, 'locked-dark.png'), { scheme: 'dark' });
 });
 
@@ -398,7 +397,7 @@ await scenario('behavior options round-trip', companion(), async (page) => {
   await until(() => lastCall(page, 'save') && lastCall(page, 'save').body.params.patch.options.localMaxHistoryTurns === 3, 'the saves');
   await page.waitFor(SAVED);
   const options = lastCall(page, 'save').body.params.patch.options;
-  assert.deepEqual(options, { autoClearContext: false, vaultAutoSummary: false, localMaxHistoryTurns: 3 });
+  assert.deepEqual(options, { autoClearContext: false, localMaxHistoryTurns: 3 });
   assert.equal(await page.eval(`document.getElementById('autoClearContext').checked`), false);
 });
 
@@ -527,7 +526,7 @@ function stubServer({ status = 200 } = {}) {
     assert.equal(await page.eval(`document.getElementById('helper-card').hidden`), false, 'the Helper card is always there');
     assert.equal(await text(page, '#connection-text'), 'Helper not set up');
     assert.equal(await page.eval(`document.getElementById('offline').hidden`), true, 'no helper warning');
-    assert.match(await text(page, '#providers'), /OLLAMA_ORIGINS=chrome-extension:\/\//);
+    assert.match(await text(page, '#local-server'), /OLLAMA_ORIGINS=chrome-extension:\/\//);
     await page.type('#local-baseUrl', model.url);
     await startLocal(page);
   await page.click('#local-find');

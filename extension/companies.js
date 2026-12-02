@@ -140,6 +140,8 @@ function companyData() {
     fetch: (url, init) => fetch(url, init),
     storage: api.storage.local,
     base: COMPANY_DATA_BASE,
+    // The copy shipped with the extension: the lists work before the first daily build and offline.
+    seedBase: api.runtime.getURL('company-data-seed'),
     log: (m) => console.warn(`MyLeet: ${m}`),
   });
   return data;
