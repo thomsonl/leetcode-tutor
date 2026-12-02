@@ -368,7 +368,7 @@ html { scrollbar-gutter: stable; }
 .gh-combo-list li[aria-selected="true"], .gh-combo-list li:hover { background: var(--fill); }
 .gh-combo-list .gh-new { color: var(--green-text); font-weight: 500; }
 .gh-combo-list .gh-combo-empty { color: var(--muted); cursor: default; background: none; }
-.gh-go { flex: none; }
+.gh-go { flex: none; width: 76px; padding: 0; }
 
 /* Private | Public, Accepted | All and Sync all now, evenly spaced. The
    button has one width for both of its labels so nothing moves. */
