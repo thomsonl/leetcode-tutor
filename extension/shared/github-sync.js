@@ -628,6 +628,12 @@ export function createGitHubSync({
   async function create(message) {
     const name = typeof message.name === 'string' ? message.name.trim() : '';
     if (!isNewRepoName(name)) return { ok: false, error: 'Use letters, numbers, dots, dashes or underscores.' };
+    // Signing in only authorizes the app; until it is installed on the
+    // account GitHub refuses to create a repo for it.
+    const installs = await gh('/user/installations');
+    if (!(installs.body && installs.body.total_count > 0)) {
+      return { ok: false, needsAccess: true, installUrl: installUrl(), error: 'Install the app on GitHub, then press Create again.' };
+    }
     const { status, body } = await gh('/user/repos', {
       method: 'POST',
       body: { name, private: true, auto_init: true, description: 'My LeetCode submissions, saved by MyLeet.' },

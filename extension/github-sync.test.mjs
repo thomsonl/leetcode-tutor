@@ -36,7 +36,7 @@ function memoryStorage(initial = {}) {
 
 // A tiny GitHub: the student's repo (id 42) with files on one branch, a
 // public repo MyLeet cannot reach, and a log of every request.
-function fakeGitHub({ empty = false, deviceAnswers = [], tokenExpiresIn, down = false } = {}) {
+function fakeGitHub({ empty = false, deviceAnswers = [], tokenExpiresIn, down = false, installed = true } = {}) {
   const repo = { name: 'student/leetcode', id: 42, private: true };
   const files = new Map(empty ? [] : [['README.md', 'hello\n']]);
   let commits = empty ? 0 : 1;
@@ -64,6 +64,7 @@ function fakeGitHub({ empty = false, deviceAnswers = [], tokenExpiresIn, down = 
     const p = u.pathname;
     const R = `/repos/${repo.name}`;
     if (p === '/user') return json(200, { login: 'student', id: 7, avatar_url: 'https://avatars.githubusercontent.com/u/7' });
+    if (p === '/user/installations') return json(200, { total_count: installed ? 1 : 0, installations: installed ? [{ app_slug: 'myleet-for-leetcode' }] : [] });
     if (p === '/user/repos' && method === 'GET') return json(200, [info(), { full_name: 'other/readonly', id: 9, private: false, permissions: { push: false } }]);
     if (p === '/user/repos' && method === 'POST') {
       if (body.name === 'leetcode') return json(422, { message: 'name already exists on this account' });
@@ -311,6 +312,14 @@ test('Create makes a private repo and uses it; a taken name is explained', async
   assert.deepEqual(made, { ok: true, repo: 'student/myleet-submissions' });
   assert.deepEqual(hub.created, [{ name: 'myleet-submissions', private: true, auto_init: true, description: 'My LeetCode submissions, saved by MyLeet.' }]);
   assert.deepEqual([storage.data[GITHUB_SYNC_KEY].repoId, storage.data[GITHUB_SYNC_KEY].private], [43, true]);
+});
+
+test('Create before the app is installed sends the student to the install page instead', async () => {
+  const hub = fakeGitHub({ installed: false });
+  const sync = make(memoryStorage(connected({ repo: '', repoId: null })), hub);
+  const answer = await sync.handleMessage({ type: 'lc-tutor:github-create', name: 'myleet-submissions' }, page);
+  assert.deepEqual([answer.ok, answer.needsAccess, answer.installUrl], [false, true, 'https://github.com/apps/myleet-for-leetcode/installations/new']);
+  assert.deepEqual(hub.created, []);
 });
 
 test('visibility and mode are saved; mode is checked', async () => {

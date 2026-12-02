@@ -178,8 +178,10 @@
 
   function drawCorner() {
     if (!state.repo) {
-      if (state.want) setCorner({ kind: "warn", line: "Waiting for access" });
-      else setCorner({ kind: "ok", line: "Connected" });
+      // A note (a refused Create, say) still shows under the first line.
+      const sub = note ? [el("span", note.kind === "bad" ? "gh-error" : "", note.text)] : null;
+      if (state.want) setCorner({ kind: "warn", line: "Waiting for access", sub, tall: Boolean(sub) });
+      else setCorner({ kind: "ok", line: "Connected", sub, tall: Boolean(sub) });
       return;
     }
     const last = state.lastCommit;
@@ -374,6 +376,7 @@
           note = null;
         } else if (answer && answer.needsAccess) {
           window.open(answer.installUrl, "_blank", "noopener");
+          note = { text: "Install the app, then press Create again", kind: "" };
         } else {
           note = { text: (answer && answer.error) || "Could not create the repo.", kind: "bad" };
         }
