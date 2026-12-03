@@ -580,7 +580,15 @@ export function createGitHubSync({
         await writeSync({ repo: '', repoId: null, private: null });
       }
     }
-    return { ok: true, done: true };
+    // Not installed yet: the page opens the install page right away, so
+    // connecting is one flow (enter the code, then install).
+    let needsInstall = false;
+    try {
+      needsInstall = !(await installed());
+    } catch (err) {
+      log(`could not check the app installation: ${err.message}`);
+    }
+    return needsInstall ? { ok: true, done: true, needsInstall: true, installUrl: installUrl() } : { ok: true, done: true };
   }
 
   async function cancel() {
@@ -625,13 +633,19 @@ export function createGitHubSync({
     return { ok: true, repo: info.name };
   }
 
+  // Whether the app is installed on the signed-in account (signing in only
+  // authorizes it; without an installation it can reach no repo at all).
+  async function installed() {
+    const { body } = await gh('/user/installations');
+    return Boolean(body && body.total_count > 0);
+  }
+
   async function create(message) {
     const name = typeof message.name === 'string' ? message.name.trim() : '';
     if (!isNewRepoName(name)) return { ok: false, error: 'Use letters, numbers, dots, dashes or underscores.' };
     // Signing in only authorizes the app; until it is installed on the
     // account GitHub refuses to create a repo for it.
-    const installs = await gh('/user/installations');
-    if (!(installs.body && installs.body.total_count > 0)) {
+    if (!(await installed())) {
       return { ok: false, needsAccess: true, installUrl: installUrl(), error: 'Install the app on GitHub, then press Create again.' };
     }
     const { status, body } = await gh('/user/repos', {

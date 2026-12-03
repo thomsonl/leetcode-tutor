@@ -232,6 +232,15 @@ test('device flow: code, waiting, then connected with the account name; the toke
   assert.equal(storage.data[GITHUB_AUTH_KEY].userId, 7);
 });
 
+test('connecting before the app is installed answers with the install page', async () => {
+  const sync = make(memoryStorage(), fakeGitHub({ installed: false }));
+  await sync.handleMessage({ type: 'lc-tutor:github-connect' }, page);
+  assert.deepEqual(await sync.handleMessage({ type: 'lc-tutor:github-poll' }, page), {
+    ok: true, done: true, needsInstall: true, installUrl: 'https://github.com/apps/myleet-for-leetcode/installations/new',
+  });
+  assert.equal((await sync.handleMessage({ type: 'lc-tutor:github-state' }, page)).connected, true);
+});
+
 test('a denied sign-in ends the wait with a reason', async () => {
   const sync = make(memoryStorage(), fakeGitHub({ deviceAnswers: [{ error: 'access_denied' }] }));
   await sync.handleMessage({ type: 'lc-tutor:github-connect' }, page);

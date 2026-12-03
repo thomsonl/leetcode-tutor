@@ -528,6 +528,12 @@
       if (run !== pollRun) return;
       if (answer && answer.ok && !answer.done) return schedulePoll(answer.interval || seconds);
       if (answer && !answer.ok) connectError = answer.error || "GitHub sign-in failed.";
+      if (answer && answer.ok && answer.needsInstall) {
+        // Not a click any more, so a tab rather than window.open (no popup blocker).
+        if (api.tabs && api.tabs.create) api.tabs.create({ url: answer.installUrl });
+        else window.open(answer.installUrl, "_blank", "noopener");
+        note = { text: "Install the app on GitHub (All repositories)", kind: "" };
+      }
       repos = null;
       refresh();
     }, seconds * 1000);
@@ -557,7 +563,11 @@
   }
   // Coming back from GitHub (access granted, repo renamed or made public):
   // the worker checks again.
-  window.addEventListener("focus", () => refresh({ settle: true }));
+  window.addEventListener("focus", () => {
+    // Back from GitHub: an install hint has done its job.
+    if (note && note.kind === "") note = null;
+    refresh({ settle: true });
+  });
 
   refresh({ settle: true });
 })();
