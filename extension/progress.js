@@ -70,10 +70,11 @@ const WIDE = { node: [176, 64], step: [200, 104], pad: 28 };
 const COMPACT = { node: [148, 60], step: [164, 96], pad: 20 };
 // The graph in the Tutor panel's popup when even COMPACT does not fit: smaller
 // nodes, then scaled to fit.
-const CARD = { node: [104, 46], step: [112, 66], pad: 10 };
-const CARD_SHORT = { 'arrays-hashing': 'Arrays & Hash', 'advanced-graphs': 'Adv. Graphs', 'bit-manipulation': 'Bit Manip.', heap: 'Heap / PQ' };
+// `top`: room above the first row for its Next badge, which sits above a node this small.
+const CARD = { node: [104, 46], step: [112, 66], pad: 10, top: 18 };
+const CARD_SHORT = { 'arrays-hashing': 'Arrays & Hash', 'advanced-graphs': 'Adv. Graphs', 'bit-manipulation': 'Bit Manip.', heap: 'Heap / PQ', 'math-geometry': 'Math & Geo.' };
 const graphWidth = (m) => 4 * m.step[0] + m.node[0] + 2 * m.pad;
-const graphHeight = (m) => 7 * m.step[1] + m.node[1] + 2 * m.pad;
+const graphHeight = (m) => 7 * m.step[1] + m.node[1] + m.pad + (m.top ?? m.pad);
 
 const LEVELS = ['Easy', 'Medium', 'Hard'];
 
@@ -623,7 +624,7 @@ function layoutGraph() {
   graph.style.width = `${graphWidth(m)}px`;
   graph.style.height = `${graphHeight(m)}px`;
   const [w, hgt] = m.node;
-  const at = (id) => ({ x: m.pad + LAYOUT[id][0] * m.step[0], y: m.pad + LAYOUT[id][1] * m.step[1] });
+  const at = (id) => ({ x: m.pad + LAYOUT[id][0] * m.step[0], y: (m.top ?? m.pad) + LAYOUT[id][1] * m.step[1] });
   for (const node of graph.querySelectorAll('.node')) {
     const id = node.dataset.topic;
     const label = (m === CARD && CARD_SHORT[id]) || (m === COMPACT && COMPACT_SHORT[id]) || SHORT[id] || topicById(id).title;

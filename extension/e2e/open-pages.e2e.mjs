@@ -131,6 +131,43 @@ try {
     check((await card()).hidden, 'the button closes it again');
   });
 
+  await scenario('at narrow, medium and wide windows the popup graph shows every name whole, the Next badge off its name, and no empty scrollbar', async () => {
+    const shotDir = process.env.MYLEET_SHOTS || '/tmp/lc-open-shots';
+    fs.mkdirSync(shotDir, { recursive: true });
+    try {
+      for (const [width, height] of [[700, 800], [946, 889], [1400, 900]]) {
+        await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await tab.eval(`${q('button.progress-open')}.click()`);
+        let seen = null;
+        for (let i = 0; i < 40; i += 1) {
+          await sleep(150);
+          seen = await frameEval(`(() => {
+            const nodes = [...document.querySelectorAll('.node')];
+            if (!nodes.length || !document.querySelector('.node[data-next]')) return null;
+            const next = document.querySelector('.node[data-next]');
+            const b = next.querySelector('.node-badge').getBoundingClientRect();
+            const t = next.querySelector('.node-title').getBoundingClientRect();
+            const overlap = b.bottom > t.top + 0.5 && b.left < t.right && b.right > t.left;
+            const cut = nodes.map((n) => n.querySelector('.node-title')).filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
+            const scrolls = document.scrollingElement.scrollHeight > innerHeight;
+            const gutter = innerWidth - document.documentElement.clientWidth;
+            return { cut, overlap, scrolls, gutter, size: document.getElementById('graph').dataset.size };
+          })()`);
+          if (seen) break;
+        }
+        check(seen, `the graph at ${width}px`);
+        await tab.screenshot(path.join(shotDir, `popup-progress-${width}.png`), { width, height });
+        check(seen.cut.length === 0, `${width}px: names cut off: ${seen.cut.join(', ')}`);
+        check(!seen.overlap, `${width}px: the Next badge covers its topic's name`);
+        check(seen.scrolls || seen.gutter === 0, `${width}px: an empty scrollbar track (${seen.gutter}px) with nothing to scroll`);
+        await tab.eval(`${q('button.progress-open')}.click()`);
+      }
+    } finally {
+      if (!(await card()).hidden) await tab.eval(`${q('button.progress-open')}.click()`);
+      await tab.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 760, deviceScaleFactor: 1, mobile: false });
+    }
+  });
+
   await scenario('the popup header is two tabs, Problem Sets and Companies, and Companies opens on the company looked at last', async () => {
     const now = Date.now();
     const rows = [{ id: 1, slug: 'two-sum', title: 'Two Sum', difficulty: 'E', frequency: 100 }, { id: 4, slug: 'median-of-two-sorted-arrays', title: 'Median of Two Sorted Arrays', difficulty: 'H', frequency: 60 }];

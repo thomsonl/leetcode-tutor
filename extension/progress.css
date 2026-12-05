@@ -201,6 +201,8 @@
 .graph[data-size="card"] .node-title { font-size: 11px; line-height: 15px; }
 .graph[data-size="card"] .node-count { font-size: 11px; line-height: 14px; }
 .graph[data-size="card"] .node-bar { height: 4px; }
+/* A small node has no room beside its name, so the badge sits above it. */
+.graph[data-size="card"] .node-badge { top: -14px; right: 8px; height: 16px; padding: 0 6px; border-radius: 8px; font-size: 10px; line-height: 16px; }
 
 /* ---- groups: every list without a roadmap graph ------------------------------ */
 
@@ -351,6 +353,8 @@ html.drawer-open { overflow: hidden; scrollbar-gutter: auto; }
    progress-card.html is framed in a popup over the page: no page header or
    tabs, and the problem drawer fills the frame. */
 body.embed { background: var(--page); }
+/* The popup keeps no empty scrollbar track: it shows one only when it scrolls. */
+html:has(body.embed) { scrollbar-gutter: auto; }
 body.embed main { max-width: none; margin: 0; padding: 14px; }
 body.embed .drawer { width: min(560px, 100%); }
 
