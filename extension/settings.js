@@ -1574,7 +1574,9 @@ import { PROVIDERS } from "./shared/providers.js";
         iconButton(`profile-${profile.id}-remove`, `Remove ${name}`, ["M18 6L6 18", "M6 6l12 12"], () => removeProfile(profile.id))
       );
     }
-    const grip = renaming === profile.id ? null : dragHandle(profile, name);
+    // While renaming the grip cannot be used, but it keeps its place so the
+    // radio and the field do not move.
+    const grip = renaming === profile.id ? h("span", { class: "drag-spacer", "aria-hidden": "true" }) : dragHandle(profile, name);
     return h("div", { class: "profile", "data-default": isDefault, "data-id": profile.id }, grip, radio, text, actions);
   }
 

@@ -751,8 +751,12 @@ const focusedId = (page) => page.eval(`document.activeElement ? document.activeE
 
     // Rename with the keyboard: Enter keeps it, and focus returns to the rename button.
     const qwen = rows[0].id;
+    const rowBox = () => page.eval(`(() => { const r = document.querySelector('#profiles .profile[data-id="${qwen}"]'); return { height: r.getBoundingClientRect().height, radio: r.querySelector('input[type=radio]').getBoundingClientRect().left }; })()`);
+    const still = await rowBox();
     await page.click(`#profile-${qwen}-rename`);
     assert.equal(await page.eval(`document.activeElement.id`), `profile-${qwen}-label`);
+    // The row keeps its size and its radio its place while the name is edited.
+    assert.deepEqual(await rowBox(), still, 'the row does not change size while renaming');
     await page.type(`#profile-${qwen}-label`, 'Qwen');
     await keyOn(page, `#profile-${qwen}-label`, 'Enter');
     assert.equal(await page.eval(`document.activeElement.id`), `profile-${qwen}-rename`);

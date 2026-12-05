@@ -250,7 +250,7 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 #helper-card .helper-command code { scrollbar-width: none; }
 .helper-uninstall { color: var(--muted); font-size: 13px; line-height: 18px; }
 .helper-uninstall summary { cursor: pointer; width: max-content; }
-.helper-uninstall .helper-step { margin-top: 8px; }
+#helper-card .helper-uninstall .helper-step { margin-top: 8px; }
 .helper-head .connection[data-state="bad"] .dot { background: var(--red); }
 .helper-head .connection[data-state="bad"] { color: var(--red); }
 .helper-head .connection[data-state="warn"] .dot { background: var(--amber); }
@@ -269,7 +269,9 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 .profile { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .profile[data-default] { border-color: var(--line-strong); background: var(--fill); }
 .profile > input[type="radio"] { flex: none; margin: 0; accent-color: var(--green); }
-.profile-text { flex: 1; min-width: 0; display: grid; }
+/* As tall as a name line (21px) and a meta line (18px), so the row keeps its
+   height while the name field replaces them. */
+.profile-text { flex: 1; min-width: 0; display: grid; min-height: 39px; align-content: center; }
 .profile-name, .profile-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-name { font-weight: 500; }
 .profile-meta { color: var(--muted); font-size: 13px; line-height: 18px; }
@@ -277,6 +279,7 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 .profile-actions { flex: none; display: flex; align-items: center; gap: 2px; }
 .drag-handle { cursor: grab; margin-left: -6px; touch-action: none; }
 .drag-handle:active { cursor: grabbing; }
+.drag-spacer { flex: none; width: 28px; margin-left: -6px; }
 .profile.dragging { position: relative; z-index: 2; opacity: 0.9; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); border-style: dashed; pointer-events: none; }
 .iconbtn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .iconbtn:hover:not(:disabled) { background: var(--fill); color: var(--text); }
