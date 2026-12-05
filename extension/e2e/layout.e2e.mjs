@@ -19,7 +19,8 @@
 // its own child process (LAYOUT_VARIANT), with its own browser and port.
 //
 // Setup once (dev only, never packaged):
-//   (cd extension/e2e/flexlayout && npm install)
+//   npm run e2e:setup --prefix extension
+// (that is `npm ci` in extension/e2e/flexlayout, from its lockfile)
 // Run (manual, not part of `npm test`):
 //   node extension/e2e/layout.e2e.mjs
 //
@@ -52,7 +53,12 @@ const SHOTS = '/tmp/lc-layout-shots';
 fs.mkdirSync(SHOTS, { recursive: true });
 
 if (!fs.existsSync(path.join(here, 'flexlayout', 'node_modules', 'flexlayout-react'))) {
-  console.error('run `npm install` in extension/e2e/flexlayout first');
+  console.error(
+    'layout.e2e needs the real flexlayout-react, a dev-only package that is not installed yet.\n' +
+      'Install it once (it stays in extension/e2e/flexlayout/node_modules, never in the package):\n' +
+      '  npm run e2e:setup --prefix extension\n' +
+      'then run this script again.'
+  );
   process.exit(2);
 }
 const { buildFixture } = await import('./flexlayout/build.mjs');
