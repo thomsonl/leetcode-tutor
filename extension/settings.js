@@ -2168,9 +2168,11 @@ import { PROVIDERS } from "./shared/providers.js";
     showResult("save-result", "", "Saving...");
     let asking = inBrowser;
     if (inBrowser && pendingAdd) {
-      // While the browser's prompt is open, say what it waits for.
+      // While the browser's prompt is open, say what it waits for. A pattern
+      // the browser cannot use (an ftp:// address) throws right away rather
+      // than rejecting; the save below reports it.
       const name = pendingAdd.name;
-      Promise.resolve(api.permissions.contains({ origins: [pattern] })).then(
+      new Promise((resolve) => resolve(api.permissions.contains({ origins: [pattern] }))).then(
         (has) => {
           if (asking && !has && pendingAdd && pendingAdd.name === name) profilesNote("", `Adding ${name}... Allow ${pattern.replace(/\/\*$/, "")} in the browser's prompt to save it.`);
         },
