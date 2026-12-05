@@ -487,7 +487,7 @@ test('end to end: a message typed in the panel reaches the tutor and its reply s
   const switched = requests[requests.length - 1].messages;
   assert.ok(!JSON.stringify(switched).includes('any hints?'), 'earlier problem history is cleared on a switch');
   assert.ok(JSON.stringify(switched).includes('valid-parentheses'), 'the tutor is told which problem is on screen');
-  await until(() => panel.events.some((e) => e.type === 'notice' && /fresh tutor session/.test(e.text)), 5000, 'reset notice');
+  await until(() => panel.events.some((e) => e.type === 'notice' && /Started a fresh session/.test(e.text)), 5000, 'reset notice');
 });
 
 // ---- real companion.js against the stub relay ------------------------------

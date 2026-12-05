@@ -1213,9 +1213,13 @@
   // A message, Run or Submit whose code could not be read from the editor
   // model goes without code (a Run or Submit is not captured at all); see
   // content.js. Nothing stands in for it.
-  const EDITOR_READ_FAILED = "Couldn't read your editor, so the tutor has not seen this code.";
+  // Whoever is on the other side of the chat in the current mode: every
+  // message about it says "the interviewer" in Interviewer mode.
+  const who = () => (currentMode() === "interviewer" ? "interviewer" : "tutor");
+  const Who = () => (currentMode() === "interviewer" ? "Interviewer" : "Tutor");
+  const editorReadFailed = () => `Couldn't read your editor, so the ${who()} has not seen this code.`;
   const ANOTHER_PROBLEM_ACTIVE = "Another problem is active now. Send a message or Run here to switch to this one.";
-  const CODE_TOO_LONG = "Your code is too long to send with a message, so the tutor has not seen this code.";
+  const codeTooLong = () => `Your code is too long to send with a message, so the ${who()} has not seen this code.`;
 
   const state = createState();
   // Whether the current transport's event source answers; null until the
@@ -2410,7 +2414,7 @@
         light: "busy",
         banner:
           setupRestart.phase === "hold"
-            ? "Finishing setup... This page reloads by itself once the tutor's reply or LeetCode's result is in."
+            ? `Finishing setup... This page reloads by itself once the ${who()}'s reply or LeetCode's result is in.`
             : "Finishing setup... The extension restarted once to turn on the helper app. This page reloads by itself in a moment.",
       };
     }
@@ -2419,7 +2423,7 @@
         label: "Offline",
         ok: false,
         light: "bad",
-        banner: "The extension restarted once to finish setting up the helper app. Reload this page to use the tutor again.",
+        banner: `The extension restarted once to finish setting up the helper app. Reload this page to use the ${who()} again.`,
       };
     }
     if (extensionGone) {
@@ -2427,7 +2431,7 @@
         label: "Offline",
         ok: false,
         light: "bad",
-        banner: "The extension was updated, reloaded or turned off. Reload this page to use the tutor again.",
+        banner: `The extension was updated, reloaded or turned off. Reload this page to use the ${who()} again.`,
       };
     }
     if (sourceReachable === false && transport === extensionTransport) {
@@ -2435,7 +2439,7 @@
         label: "Offline",
         ok: false,
         light: "bad",
-        banner: "Lost the connection to the extension's tutor. Reload this page if it doesn't come back in a moment.",
+        banner: `Lost the connection to the extension's ${who()}. Reload this page if it doesn't come back in a moment.`,
       };
     }
     if (sourceReachable === false && providerChosen === false) {
@@ -2445,7 +2449,7 @@
         label: "Not set up",
         ok: false,
         light: "neutral",
-        banner: "Choose the tutor's model in Settings (the gear above). A local model or an API key needs nothing else installed.",
+        banner: `Choose the ${who()}'s model in Settings (the gear above). A local model or an API key needs nothing else installed.`,
       };
     }
     if (helperState === "updating" && (sourceReachable === false || state.companionOnline === false)) {
@@ -2453,7 +2457,7 @@
         label: "Updating the helper",
         ok: false,
         light: "neutral",
-        banner: "Updating the helper app to its newest version. It takes a moment, then the tutor starts by itself.",
+        banner: `Updating the helper app to its newest version. It takes a moment, then the ${who()} starts by itself.`,
       };
     }
     if (sourceReachable === false) {
@@ -2462,16 +2466,16 @@
         ok: false,
         light: "bad",
         banner:
-          "Can't reach the tutor on this computer." +
-          ` ${HELPER_HINTS[helperState] || "Open Settings (the gear above) and set up the helper app."}`,
+          `Can't reach the ${who()} on this computer.` +
+          ` ${HELPER_HINTS[helperState] ? HELPER_HINTS[helperState]() : "Open Settings (the gear above) and set up the helper app."}`,
       };
     }
     if (state.companionOnline === false) {
       return {
-        label: "Tutor offline",
+        label: `${Who()} offline`,
         ok: false,
         light: "neutral",
-        banner: "The tutor isn't running. Open Settings (the gear above) and press Check again in the Helper section to start it.",
+        banner: `The ${who()} isn't running. Open Settings (the gear above) and press Check again in the Helper section to start it.`,
       };
     }
     if (state.companionOnline && state.config && state.config.attention === "signin") {
@@ -2504,21 +2508,25 @@
   // What the feed will hold, said the way it works: a Submit gets a review
   // here, a Run shows nothing and is only noted for the next message (see
   // shared/code-ledger.js).
-  const FEED_PROMISE = "the tutor reviews each Submit and answers your questions here. A Run is noted and goes with your next message.";
+  // The interviewer runs the conversation itself, so its promise is that.
+  const feedPromise = () =>
+    currentMode() === "interviewer"
+      ? "the interviewer asks the questions here. Submit your code when you are ready."
+      : "the tutor reviews each Submit and answers your questions here. A Run is noted and goes with your next message.";
 
   function emptyStateText(conn, slug) {
-    if (setupRestart) return `Once setup is finished, ${FEED_PROMISE}`;
-    if (extensionGone) return `After you reload this page, ${FEED_PROMISE}`;
+    if (setupRestart) return `Once setup is finished, ${feedPromise()}`;
+    if (extensionGone) return `After you reload this page, ${feedPromise()}`;
     if (sourceReachable === false && transport === extensionTransport) {
-      return `Once the extension's tutor is back, ${FEED_PROMISE}`;
+      return `Once the extension's ${who()} is back, ${feedPromise()}`;
     }
     if (sourceReachable === false && providerChosen === false) {
-      return `Once you choose a model in Settings, ${FEED_PROMISE}`;
+      return `Once you choose a model in Settings, ${feedPromise()}`;
     }
     if (sourceReachable === false || state.companionOnline === false) {
       // The composer is disabled and the banner above says how to start the
       // helper; don't invite a question that can't be asked.
-      return `Once the helper is running, ${FEED_PROMISE}`;
+      return `Once the helper is running, ${feedPromise()}`;
     }
     // The tutor moved to another problem and forgot this one. Which problem
     // is never shown here, nor anything of its chat.
@@ -2550,7 +2558,7 @@
   // form is unchanged keep their nodes, and only the first changed block
   // onward is rebuilt, which while streaming is normally just the last one.
 
-  const INTERRUPTED_NOTE = "The tutor stopped before this reply finished.";
+  const interruptedNote = () => `The ${who()} stopped before this reply finished.`;
   const nodeCache = new WeakMap(); // item -> { node, rev, blocks: [{ key, node }], tail: [] }
   let emptyNode = null;
   let feedDirty = true; // the on-screen transcript changed since the last feed render
@@ -3142,7 +3150,7 @@
     }
     // One note for every way a reply can be cut off: the relay restarted, or
     // the companion went away mid-reply.
-    if (item.interrupted) entry.tail.push(el("p", "note", INTERRUPTED_NOTE));
+    if (item.interrupted) entry.tail.push(el("p", "note", interruptedNote()));
     if (item.pending && !item.text) {
       const dots = el("div", "dots");
       for (let i = 0; i < 3; i += 1) dots.appendChild(document.createElement("i"));
@@ -3189,9 +3197,9 @@
     const entry = activeEntry();
     const providerText = entry ? entry.name : config ? (config.model ? `${config.label} \u00b7 ${config.model}` : config.label) : "";
     const tip = entry
-      ? `The tutor uses ${entry.model && entry.model !== entry.name ? `${entry.name} (${entry.providerLabel}, ${entry.model})` : `${entry.name} (${entry.providerLabel})`}. Click to switch.`
+      ? `The ${who()} uses ${entry.model && entry.model !== entry.name ? `${entry.name} (${entry.providerLabel}, ${entry.model})` : `${entry.name} (${entry.providerLabel})`}. Click to switch.`
       : config
-        ? `The tutor uses ${config.model ? `${config.label}, ${config.model}` : config.label}`
+        ? `The ${who()} uses ${config.model ? `${config.label}, ${config.model}` : config.label}`
         : "";
     if (p.provider.textContent !== providerText) p.provider.textContent = providerText;
     if (p.model.title !== tip) p.model.title = tip;
@@ -3242,10 +3250,12 @@
         : extensionGone
         ? "Reload the page to chat"
         : sourceReachable === false && transport === extensionTransport
-          ? "Waiting for the tutor"
+          ? `Waiting for the ${who()}`
           : sourceReachable === false && providerChosen === false
         ? "Choose a model to chat"
         : "Set up the helper in Settings to chat";
+    const label = `Message the ${who()}`;
+    if (p.input.getAttribute("aria-label") !== label) p.input.setAttribute("aria-label", label);
   }
 
   function render() {
@@ -3813,7 +3823,7 @@
         p.view.follow = true;
         scrollPanelTo(p, p.scroll.scrollHeight);
         if (codeLeftOut || !snapshot) {
-          p.hint.textContent = codeLeftOut ? CODE_TOO_LONG : EDITOR_READ_FAILED;
+          p.hint.textContent = codeLeftOut ? codeTooLong() : editorReadFailed();
           p.hint.hidden = false;
         }
       } else if (res.status === 503) {
@@ -3871,7 +3881,7 @@
   // next config event names the profile it then runs, so the panel takes it
   // from there (see noteCompanionProfile).
   let unsettledSwitch = null;
-  const UNSETTLED_HINT = "The switch is waiting for the tutor's current reply.";
+  const UNSETTLED_HINT = "The switch is waiting for the current reply to finish.";
   const pendingSwitches = new Map(); // reqId -> { resolve, reject, timer }
   let nextSwitchId = 1;
   // A switch waits behind a reply that may run for minutes.
@@ -4103,7 +4113,9 @@
   // confirmed, else what the tutor reported, else what the extension has saved.
   function currentMode() {
     const config = state.companionOnline ? state.displayConfig : null;
-    return switchingMode || confirmedMode || (config && config.mode) || wantedMode || "tutor";
+    // Offline, the last mode the helper reported still names who is missing.
+    const last = state.displayConfig && state.displayConfig.mode;
+    return switchingMode || confirmedMode || (config && config.mode) || wantedMode || last || "tutor";
   }
 
   async function relayModeSwitch(mode) {
@@ -4122,7 +4134,7 @@
     }
     if (res.status === 200 && body && body.ok) return { ok: true };
     if (res.status === 503) return { ok: false, message: "The helper app isn't running, so the mode wasn't switched." };
-    if (res.status === 504) return { ok: false, message: "The switch is waiting for the tutor's current reply." };
+    if (res.status === 504) return { ok: false, message: "The switch is waiting for the current reply to finish." };
     // A helper from before modes has no such route.
     if (res.status === 404) return { ok: false, message: "This helper is too old to switch modes. Update it in Settings (the gear above)." };
     const message = body && body.error && typeof body.error.message === "string" ? body.error.message : "Couldn't switch modes.";
@@ -4417,7 +4429,9 @@
   // ask the student about local network access) and the panel says to pick a
   // model. The worker sends the runtime again once one is saved.
   const noTransport = {
-    unreachableHint: "Choose the tutor's model in Settings first.",
+    get unreachableHint() {
+      return `Choose the ${who()}'s model in Settings first.`;
+    },
     send() {
       return Promise.reject(new Error("no model chosen"));
     },
@@ -4466,8 +4480,8 @@
   // is set to launch it ("not-installed", "error", ...), or null.
   let helperState = null;
   const HELPER_HINTS = {
-    "not-installed": "Set up the helper app in Settings (the gear above) so the tutor starts on its own.",
-    error: "The helper app could not start the tutor; Settings (the gear above) shows why.",
+    "not-installed": () => `Set up the helper app in Settings (the gear above) so the ${who()} starts on its own.`,
+    error: () => `The helper app could not start the ${who()}; Settings (the gear above) shows why.`,
   };
   const pendingReplies = new Map(); // id -> { resolve, reject, timer }
   let nextReplyId = 1;
@@ -4687,7 +4701,9 @@
   const REPLY_STATUS = { "too-long": 413, invalid: 400, helper: 503 };
 
   const extensionTransport = {
-    unreachableHint: "Couldn't reach the extension's tutor. Try again.",
+    get unreachableHint() {
+      return `Couldn't reach the extension's ${who()}. Try again.`;
+    },
     send(body) {
       return new Promise((resolve, reject) => {
         const id = nextReplyId++;
@@ -4771,7 +4787,7 @@
     document.addEventListener("leetcode-capture:editor-read-failed", () => {
       const slug = currentSlug();
       if (!slug) return;
-      const affected = applyEvent(state, { type: "notice", problemSlug: slug, text: EDITOR_READ_FAILED });
+      const affected = applyEvent(state, { type: "notice", problemSlug: slug, text: editorReadFailed() });
       if (!active) setUnread(true);
       noteApplied(affected);
     });

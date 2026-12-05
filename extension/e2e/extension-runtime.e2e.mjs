@@ -325,7 +325,7 @@ try {
   // tutor). The active problem is whichever one the last message, Run or
   // Submit came from.
   const other = await openProblem('valid-parentheses');
-  const NOTICE = 'notice: New problem detected. Started a fresh tutor session.';
+  const NOTICE = 'notice: New problem detected. Started a fresh session.';
   const settle = () => new Promise((r) => setTimeout(r, 1000));
   const QUIET = 'empty: Another problem is active now. Send a message or Run here to switch to this one.';
 

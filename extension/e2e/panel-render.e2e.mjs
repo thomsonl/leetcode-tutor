@@ -1770,20 +1770,47 @@ try {
   await scenario('over the relay, a problem switch empties a panel on the old problem at once, and a switch back starts with the notice', async () => {
     const feed = () => page.eval(`window.__qa('.feed > *').map((n) => n.className.split(' ')[0] + ': ' + n.textContent)`);
     const QUIET = 'empty: Another problem is active now. Send a message or Run here to switch to this one.';
-    const NOTICE = 'notice: New problem detected. Started a fresh tutor session.';
+    const NOTICE = 'notice: New problem detected. Started a fresh session.';
     check((await feed()).length > 3, `the two-sum chat is on screen first: ${JSON.stringify(await feed())}`);
-    await page.eval(`window.__ev({ type: 'notice', problemSlug: 'valid-parentheses', text: 'New problem detected. Started a fresh tutor session.', switch: true })`);
+    await page.eval(`window.__ev({ type: 'notice', problemSlug: 'valid-parentheses', text: 'New problem detected. Started a fresh session.', switch: true })`);
     await page.eval(`window.__ev({ type: 'user', problemSlug: 'valid-parentheses', text: 'SECRET-OTHER-PROBLEM' })`);
     await settle();
     check(JSON.stringify(await feed()) === JSON.stringify([QUIET]), `two-sum after the switch: ${JSON.stringify(await feed())}`);
     await page.screenshot(path.join(SHOTS, 'another-problem-active-dark.png'), { width: 1100, height: 760 });
     // Back on two-sum: the notice, then the message, nothing older.
-    await page.eval(`window.__ev({ type: 'notice', problemSlug: 'two-sum', text: 'New problem detected. Started a fresh tutor session.', switch: true })`);
+    await page.eval(`window.__ev({ type: 'notice', problemSlug: 'two-sum', text: 'New problem detected. Started a fresh session.', switch: true })`);
     await settle();
     check((await feed())[0].startsWith('empty: Submit your code'), `a dangling notice before anything follows it: ${JSON.stringify(await feed())}`);
     await page.eval(`window.__ev({ type: 'user', problemSlug: 'two-sum', text: 'back again' })`);
     await settle();
     check(JSON.stringify(await feed()) === JSON.stringify([NOTICE, 'user: back again']), `two-sum after switching back: ${JSON.stringify(await feed())}`);
+  });
+
+  await scenario('in Interviewer mode the offline and cut-off states name the interviewer, never the tutor', async () => {
+    await page.eval(`window.__event({ type: 'status', companionOnline: true, busy: false, epoch: 'e1', openTurns: [] })`);
+    await page.eval(`window.__event({ type: 'config', provider: 'local', label: 'Local model', model: 'gpt-oss:20b', mode: 'interviewer', epoch: 'e1' })`);
+    await page.eval(`window.__ev({ type: 'turn-start', turnId: 'iv-cut', problemSlug: 'two-sum' })`);
+    await page.eval(`window.__ev({ type: 'chunk', turnId: 'iv-cut', text: 'Walk me through' })`);
+    await settle();
+    await page.eval(`window.__ev({ type: 'turn-end', turnId: 'iv-cut', problemSlug: 'two-sum', text: 'Walk me through', interrupted: true })`);
+    await page.eval(`window.__event({ type: 'status', companionOnline: false, epoch: 'e1' })`);
+    await settle();
+    const seen = await page.eval(`({
+      label: window.__q('.status span').textContent,
+      banner: window.__q('.banner').textContent,
+      note: window.__qa('.tutor .note').at(-1).textContent,
+      aria: window.__q('textarea').getAttribute('aria-label'),
+    })`);
+    check(seen.label === 'Interviewer offline', `label: ${seen.label}`);
+    check(/^The interviewer isn't running\./.test(seen.banner), `banner: ${seen.banner}`);
+    check(seen.note === 'The interviewer stopped before this reply finished.', `note: ${seen.note}`);
+    check(seen.aria === 'Message the interviewer', `aria: ${seen.aria}`);
+    check(!/tutor/i.test(seen.label + seen.banner + seen.note), JSON.stringify(seen));
+    await page.screenshot(path.join(SHOTS, '02b-interviewer-offline.png'), { width: 1100, height: 760 });
+    await page.eval(`window.__event({ type: 'status', companionOnline: true, busy: false, epoch: 'e1', openTurns: [] })`);
+    await page.eval(`window.__event({ type: 'config', provider: 'local', label: 'Local model', model: 'gpt-oss:20b', mode: 'tutor', epoch: 'e1' })`);
+    await settle();
+    check(await page.eval(`window.__q('textarea').getAttribute('aria-label')`) === 'Message the tutor', 'back to the tutor');
   });
 
   await scenario('no exceptions in the page', async () => {

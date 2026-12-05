@@ -430,7 +430,7 @@ try {
     await clickAt('button.model');
     await clickAt('.opt[data-id="sonnet"]');
     await page.waitFor(`!window.__q('.hint').hidden`, { what: 'the waiting hint' });
-    check(/waiting for the tutor's current reply/.test(await page.eval(`window.__q('.hint').textContent`)), 'says it is still waiting');
+    check(/waiting for the current reply/.test(await page.eval(`window.__q('.hint').textContent`)), 'says it is still waiting');
     check(await page.eval(`window.__q('button.model').textContent`) === 'Haiku, the quick one with a long name', 'not switched yet');
     // The companion finishes the switch after its reply and says so.
     await page.eval(`window.__event({ type: 'config', provider: 'claude', label: 'Claude subscription', model: 'claude-sonnet-5', profile: 'sonnet', epoch: 'r1' })`);

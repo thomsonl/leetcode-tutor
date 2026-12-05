@@ -54,7 +54,7 @@ export const MAX_CAPTURE_CODE_CHARS = 2_000_000;
 export const BUSY_IDLE_DELAY_MS = 100;
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,199}$/i;
 
-export const NEW_PROBLEM_NOTICE = 'New problem detected. Started a fresh tutor session.';
+export const NEW_PROBLEM_NOTICE = 'New problem detected. Started a fresh session.';
 
 function isShortString(value, max) {
   return typeof value === 'string' && value.length <= max;
