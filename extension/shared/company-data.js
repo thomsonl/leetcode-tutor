@@ -106,24 +106,36 @@ export function createCompanyData({ fetch, storage, base, seedBase = null, now =
     }
   }
 
+  // Saves one change to the cache. Each save reads the cache again and they
+  // run one at a time, so downloads that land together never write back an
+  // older copy over each other's entries.
+  let saving = Promise.resolve();
+  function updateCache(change) {
+    // One failed save is that caller's error, never every later one's.
+    saving = saving.catch(() => {}).then(async () => {
+      const cache = await readCache();
+      change(cache);
+      await storage.set({ [CACHE_KEY]: cache });
+    });
+    return saving;
+  }
+
   return {
     async companies() {
       const cache = await readCache();
-      return fresh(cache.index, () => download(`${base}/index.json`, validateIndex), async (entry) => {
-        cache.index = entry;
-        await storage.set({ [CACHE_KEY]: cache });
-      }, () => fromSeed('index.json', validateIndex));
+      return fresh(cache.index, () => download(`${base}/index.json`, validateIndex), (entry) => updateCache((c) => {
+        c.index = entry;
+      }), () => fromSeed('index.json', validateIndex));
     },
     async company(slug) {
       if (!SLUG.test(String(slug))) return { ok: false, error: 'Unknown company.' };
       const cache = await readCache();
-      return fresh(cache.companies[slug], () => download(`${base}/${slug}.json`, (raw) => validateCompany(raw, slug)), async (entry) => {
-        cache.companies[slug] = entry;
+      return fresh(cache.companies[slug], () => download(`${base}/${slug}.json`, (raw) => validateCompany(raw, slug)), (entry) => updateCache((c) => {
+        c.companies[slug] = entry;
         // Keep the newest few only, so the cache stays small.
-        const keep = Object.entries(cache.companies).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_CACHED_COMPANIES);
-        cache.companies = Object.fromEntries(keep);
-        await storage.set({ [CACHE_KEY]: cache });
-      }, () => fromSeed(`${slug}.json`, (raw) => validateCompany(raw, slug)));
+        const keep = Object.entries(c.companies).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_CACHED_COMPANIES);
+        c.companies = Object.fromEntries(keep);
+      }), () => fromSeed(`${slug}.json`, (raw) => validateCompany(raw, slug)));
     },
   };
 }

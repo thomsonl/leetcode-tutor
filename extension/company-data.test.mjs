@@ -128,3 +128,13 @@ test('a cached copy beats the bundled one when the snapshot is unreachable', asy
   assert.equal(r.bundled, undefined);
   void store;
 });
+
+test('downloads that land together each keep their entry in the cache', async () => {
+  const { data, store } = setup({ routes: { 'index.json': index, 'google.json': google, 'meta.json': { ...google, slug: 'meta', name: 'Meta' } } });
+  // Started together, each read the cache before any had saved: a save made
+  // from that first read would drop the others' entries.
+  await Promise.all([data.companies(), data.company('google'), data.company('meta')]);
+  const cache = store[CACHE_KEY];
+  assert.ok(cache.index, 'the company list is kept');
+  assert.deepEqual(Object.keys(cache.companies).sort(), ['google', 'meta']);
+});
