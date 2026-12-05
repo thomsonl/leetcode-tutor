@@ -313,9 +313,18 @@ try {
     check(/^notice: Prompt changed\. Started a fresh conversation\.$/.test(feed[0]), JSON.stringify(feed));
   });
 
-  await scenario('Reset to default restores the original and starts another fresh conversation', async () => {
+  await scenario('Reset to default asks once more, Keep my prompt changes nothing, and Reset restores the original and starts another fresh conversation', async () => {
     await settings.send('Page.bringToFront');
+    const before = await promptUi();
     await settings.eval(`document.getElementById('prompt-reset').click()`);
+    check(await settings.eval(`Boolean(document.getElementById('prompt-confirm')) && !document.getElementById('prompt-reset')`), 'the question replaces the buttons');
+    check(/back to the default\? Your changes to it are lost/.test(await settings.eval(`document.getElementById('prompt-confirm').textContent`)), 'it says what is lost');
+    await settings.eval(`document.getElementById('prompt-reset-cancel').click()`);
+    check(!(await settings.eval(`Boolean(document.getElementById('prompt-confirm'))`)), 'the question is gone');
+    check(JSON.stringify(await promptUi()) === JSON.stringify(before), 'Keep my prompt changed nothing');
+    check((await stored()).prompts.tutor !== null, 'nothing was saved');
+    await settings.eval(`document.getElementById('prompt-reset').click()`);
+    await settings.eval(`document.getElementById('prompt-reset-confirm').click()`);
     await settings.waitFor(`document.getElementById('prompt-result').textContent.startsWith('Reset.')`, { what: 'the reset' });
     const ui = await promptUi();
     check(ui.text === DEFAULT_PROMPTS.tutor && ui.state === '' && !ui.save && !ui.reset, JSON.stringify(ui));

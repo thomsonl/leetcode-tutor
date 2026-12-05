@@ -2343,11 +2343,36 @@ import { PROVIDERS } from "./shared/providers.js";
       "div",
       { class: "actions" },
       h("button", { type: "button", id: "prompt-save", class: "btn primary", text: "Save prompt", onclick: () => savePrompt(mode, false) }),
-      h("button", { type: "button", id: "prompt-reset", class: "btn", text: "Reset to default", onclick: () => savePrompt(mode, true) }),
+      h("button", { type: "button", id: "prompt-reset", class: "btn", text: "Reset to default", onclick: () => askReset(mode, actions) }),
       h("p", { id: "prompt-result", class: "result", role: "status", "aria-live": "polite" })
     );
     $("prompts-body").replaceChildren(tabs, area, meta, actions);
     updatePromptMeta();
+  }
+
+  // Resetting throws the prompt's edits away, so it is asked once more, in
+  // place of the buttons (never a browser dialog).
+  function askReset(mode, actions) {
+    const keep = () => {
+      confirmBox.replaceWith(actions);
+      $("prompt-reset").focus();
+    };
+    const confirmBox = h(
+      "div",
+      { class: "prompt-confirm", id: "prompt-confirm", role: "alertdialog", "aria-label": "Reset the prompt?" },
+      h("p", { class: "hint", text: `Put the ${promptLabel(mode)} prompt back to the default? Your changes to it are lost.` }),
+      h(
+        "div",
+        { class: "actions" },
+        h("button", { type: "button", id: "prompt-reset-confirm", class: "btn primary", text: "Reset", onclick: () => {
+          confirmBox.replaceWith(actions);
+          savePrompt(mode, true);
+        } }),
+        h("button", { type: "button", id: "prompt-reset-cancel", class: "btn", text: "Keep my prompt", onclick: keep })
+      )
+    );
+    actions.replaceWith(confirmBox);
+    $("prompt-reset-cancel").focus();
   }
 
   // Saves one prompt (or, with `reset`, puts it back to the default) in the

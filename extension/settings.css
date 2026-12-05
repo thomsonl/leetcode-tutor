@@ -215,6 +215,8 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 .prompt-text[aria-invalid="true"] { border-color: var(--red); }
 .prompt-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 18px; }
 .prompt-meta .over { color: var(--red); }
+.prompt-confirm { margin-top: 16px; }
+.prompt-confirm .actions { margin-top: 8px; }
 
 /* While a helper provider waits for the helper, what needs it is dimmed.
    The provider list stays usable (another provider may need no helper), the
