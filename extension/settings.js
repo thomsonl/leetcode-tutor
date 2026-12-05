@@ -536,7 +536,10 @@ import { PROVIDERS } from "./shared/providers.js";
   function followHelperForLocal() {
     if (!catalog || !catalog.local || runtimesOf("local").length < 2 || !helperInfo) return;
     const usable = helperInfo.permission && !helperInfo.helperOld && (helperInfo.state === "running" || helperProbe === "installed");
-    const absent = !helperInfo.permission || helperInfo.state === "not-installed" || helperProbe === "not-installed";
+    // A helper that answers over the relay (one started from a terminal,
+    // say) is not absent, whatever the browser knows of its install.
+    const answering = Boolean(helper && !helperOffline);
+    const absent = !answering && (!helperInfo.permission || helperInfo.state === "not-installed" || helperProbe === "not-installed");
     const next = usable ? "helper" : absent ? "extension" : null;
     if (!next || runtimeChoice.local === next) return;
     runtimeChoice.local = next;
@@ -708,12 +711,9 @@ import { PROVIDERS } from "./shared/providers.js";
   function renderHelper() {
     $("helper-card").hidden = false;
     drawHelper();
-    // Ask at once on the first draw (the worker answers in milliseconds), then
-    // every 5 s; waiting for the first tick left "Looking for the helper..." up.
-    if (!helperTimer) {
-      refreshHelper();
-      helperTimer = setInterval(() => refreshHelper(), 5000);
-    }
+    // Asked every 5 s; the first time as soon as the page has loaded (load()),
+    // not at the first tick, which left "Looking for the helper..." up.
+    if (!helperTimer) helperTimer = setInterval(() => refreshHelper(), 5000);
   }
 
   // ---- state helpers -----------------------------------------------------------
@@ -2464,6 +2464,8 @@ import { PROVIDERS } from "./shared/providers.js";
 
   async function load() {
     await loadAll();
+    // The helper's state, once the page knows whether the relay answers.
+    refreshHelper();
     renderPrompts();
     await reconcileHelperPrompts();
   }
