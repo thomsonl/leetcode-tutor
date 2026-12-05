@@ -46,13 +46,13 @@ Suggestions leave out the problems you solved by looking at the solved problems 
 What you send the tutor goes to exactly one place: the provider you chose in Settings.
 
 - **A local model** (Ollama, LM Studio, llama.cpp or another OpenAI-compatible server): the extension sends it to the server address you entered, usually on your own computer.
-- **The OpenAI API or the Claude API with your own API key**: the extension sends it directly from your browser to `api.openai.com` (or the OpenAI-compatible address you entered) or `api.anthropic.com`.
+- **The OpenAI, Claude, Gemini or Grok API with your own API key**: the extension sends it directly from your browser to `api.openai.com` (or the OpenAI-compatible address you entered), `api.anthropic.com`, `generativelanguage.googleapis.com` (Gemini) or `api.x.ai` (Grok).
   That provider's own privacy policy and terms then apply to it.
 - **Your Claude or ChatGPT subscription**: the extension sends it to the optional helper you installed on your computer, through a relay server at `http://localhost:8135` on that same computer.
   The helper runs the tutor, which uses your existing Claude or ChatGPT sign-in on that computer to reach Anthropic or OpenAI.
   That provider's own privacy policy and terms then apply to it.
 
-Requests to the OpenAI and Claude APIs use HTTPS.
+Requests to the OpenAI, Claude, Gemini and Grok APIs use HTTPS.
 A local model server is reached at the address you entered, which is usually plain HTTP on your own computer or network.
 
 The browser asks your permission before the extension may reach your model server or a provider's API, one address at a time, and before it may start the helper.
@@ -87,7 +87,7 @@ The data is only read as a list of problems and is never run as code.
 
 ## API keys
 
-If you enter an OpenAI or Claude API key, it is stored only in your browser's local extension storage, on your computer.
+If you enter an OpenAI, Claude, Gemini or Grok API key, it is stored only in your browser's local extension storage, on your computer.
 If you save a key through the helper instead, it is stored only in `~/.config/leetcode-capture/settings.json` on your computer.
 A key is never sent anywhere except to its own provider, as the credential for your requests.
 The extension never shows a saved key back on the Settings page or the Tutor tab.

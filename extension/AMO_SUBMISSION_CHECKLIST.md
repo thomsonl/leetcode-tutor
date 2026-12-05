@@ -26,7 +26,7 @@ The description pasted from there states that the project is independent and not
 **Summary (max 250 characters):**
 
 ```
-A LeetCode tutor that coaches you on your Run and Submit attempts, using a local model, your own OpenAI or Claude API key, or your Claude or ChatGPT subscription. Your code goes only to the provider you choose.
+A LeetCode tutor that coaches you on your Run and Submit attempts, using a local model, your own OpenAI, Claude, Gemini or Grok API key, or your Claude or ChatGPT subscription. Your code goes only to the provider you choose.
 ```
 
 **Description:** paste the Description block from `CHROME_SUBMISSION_CHECKLIST.md`.
@@ -57,10 +57,10 @@ No build step: every file in the package is hand-written source, with no bundler
 What it does: adds a Tutor tab to leetcode.com/problems/* pages. When the user clicks Run or Submit or types to the tutor, it reads the problem text and the editor code and sends them only to the AI provider the user picked in Settings.
 
 Permissions:
-- storage: the user's settings and, optionally, their own OpenAI or Claude API key, kept in local extension storage.
+- storage: the user's settings and, optionally, their own OpenAI, Claude, Gemini or Grok API key, kept in local extension storage.
 - alarms: only for the optional GitHub sync, to try a failed commit to the user's own repository again later (with backoff); cleared once it goes through or GitHub is disconnected.
 - host http://localhost:8135/*: a relay on the user's own computer, used only by the optional helper runtime.
-- optional host permissions http://*/* and https://*/*: never granted at install. On Save in Settings the extension requests exactly one origin: the user's local model server, the OpenAI API (or a custom OpenAI-compatible address) or api.anthropic.com. The pattern is broad only because the model server's address is whatever the user types.
+- optional host permissions http://*/* and https://*/*: never granted at install. On Save in Settings the extension requests exactly one origin: the user's local model server, the OpenAI API (or a custom OpenAI-compatible address), api.anthropic.com, generativelanguage.googleapis.com (Gemini) or api.x.ai (Grok). The pattern is broad only because the model server's address is whatever the user types.
 - optional nativeMessaging: requested only when the user picks a Claude or ChatGPT subscription and presses "Allow starting the helper". It talks to the native host dev.thomsonklee.leetcode_capture.
 
 The helper is not part of this add-on. It is a separate program the user installs themselves with "npx leetcode-capture-helper install" (source in helper/ of the same repository). It registers a native messaging manifest for this add-on's id and runs the local tutor, which uses the user's own Claude or ChatGPT sign-in. Without it, the add-on still works fully with a local model or an API key.

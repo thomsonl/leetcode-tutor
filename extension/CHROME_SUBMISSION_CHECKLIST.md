@@ -30,7 +30,7 @@ This release is a tutor:
 
 - A Tutor tab on every LeetCode problem page, next to Description and Submissions, where replies stream in and the student can type to the tutor.
 - An options page (Settings) to pick the provider and where the tutor runs.
-- An in-browser runtime: the extension's background worker talks directly to a local model server, or to the OpenAI or Claude API with the student's own key.
+- An in-browser runtime: the extension's background worker talks directly to a local model server, or to the OpenAI, Claude, Gemini or Grok API with the student's own key.
 - An optional helper runtime for the Claude and ChatGPT subscriptions, through a separately installed Native Messaging helper that starts the local companion and relay.
 - New optional permissions, requested at runtime only: host access to the one model server the student configures, and `nativeMessaging` for the helper.
 - The `storage` permission, for the settings, API keys and solved problems.
@@ -64,7 +64,7 @@ If it offers a caption or description field for a screenshot, paste these; other
 3. `shot-3-progress.png`:
    `See your progress through a problem list of your choice, with the next problem to work on.`
 4. `shot-4-settings.png`:
-   `Choose the model: a local model, your own OpenAI or Claude key, or your Claude or ChatGPT subscription.`
+   `Choose the model: a local model, your own OpenAI, Claude, Gemini or Grok key, or your Claude or ChatGPT subscription.`
 
 ## Store listing tab
 
@@ -98,7 +98,7 @@ Progress and practice
 
 Choose your model in Settings
 - A local model, such as Ollama. Your code stays on your computer.
-- Your own OpenAI or Claude API key.
+- Your own OpenAI, Claude, Gemini or Grok API key.
 - Your Claude or ChatGPT subscription, through a free helper program you install (needs Node.js).
 The newest version of the model you pick is always used.
 
@@ -133,7 +133,7 @@ The "not affiliated" line sits in the first lines on purpose, right after the na
 **Additional instructions (440 characters, max 500):**
 
 ```
-Open any problem on leetcode.com, for example /problems/two-sum/, and click the Tutor tab next to Description. The tutor needs a model: click the gear in the Tutor tab header and add one. The easiest to test is an OpenAI or Claude API key (nothing to install). The Claude and ChatGPT subscription options need the optional helper (npx leetcode-capture-helper install, requires Node). The progress popup (bar graph button) needs no setup.
+Open any problem on leetcode.com, for example /problems/two-sum/, and click the Tutor tab next to Description. The tutor needs a model: click the gear in the Tutor tab header and add one. The easiest to test is an OpenAI, Claude, Gemini or Grok API key (nothing to install). The Claude and ChatGPT subscription options need the optional helper (npx leetcode-capture-helper install, requires Node). The progress popup (bar graph button) needs no setup.
 ```
 
 ## Privacy practices tab
@@ -149,7 +149,7 @@ Tutor the user on the LeetCode problem they are solving: read the problem and th
 - `storage`:
 
   ```
-  Saves the user's tutor settings (chosen provider, model, server address), their own OpenAI or Claude API key if they enter one, the problems they solved or starred, the problem list they work on, where they placed the Tutor tab and, if they connect GitHub, their GitHub sign-in token and chosen repository, in the browser's local extension storage. Nothing in storage is sent anywhere except a key or token to its own service.
+  Saves the user's tutor settings (chosen provider, model, server address), their own OpenAI, Claude, Gemini or Grok API key if they enter one, the problems they solved or starred, the problem list they work on, where they placed the Tutor tab and, if they connect GitHub, their GitHub sign-in token and chosen repository, in the browser's local extension storage. Nothing in storage is sent anywhere except a key or token to its own service.
   ```
 
 - `alarms`:
@@ -173,7 +173,7 @@ Tutor the user on the LeetCode problem they are solving: read the problem and th
 - Optional host permissions `http://*/*` and `https://*/*`:
 
   ```
-  Never granted at install. When the user saves or tests a provider in Settings, the extension asks for exactly one origin: their local model server's address (for example localhost:11434 or a machine on their network), https://api.openai.com or a custom OpenAI-compatible address, or https://api.anthropic.com. When the user presses Connect GitHub in Settings, it asks for https://github.com and https://api.github.com, to sign in and to commit their submissions to their own repository. The broad pattern exists only because the model server's address is whatever the user types.
+  Never granted at install. When the user saves or tests a provider in Settings, the extension asks for exactly one origin: their local model server's address (for example localhost:11434 or a machine on their network), https://api.openai.com or a custom OpenAI-compatible address, https://api.anthropic.com, https://generativelanguage.googleapis.com (Gemini) or https://api.x.ai (Grok). When the user presses Connect GitHub in Settings, it asks for https://github.com and https://api.github.com, to sign in and to commit their submissions to their own repository. The broad pattern exists only because the model server's address is whatever the user types.
   ```
 
 - Content scripts on `https://leetcode.com/problems/*` (if asked):
@@ -198,7 +198,7 @@ All JavaScript ships in the package. Model replies are shown as text and never e
 
 - [x] **Website content**: the problem text and the user's code in the editor, sent to the provider they chose; with GitHub sync on, the user's own submissions, committed to their own repository.
 - [x] **Personal communications**: the messages the user types to the tutor.
-- [x] **Authentication information**: the user's own OpenAI or Claude API key, kept in local extension storage and sent only to that provider; with GitHub sync on, their GitHub sign-in token, sent only to GitHub.
+- [x] **Authentication information**: the user's own OpenAI, Claude, Gemini or Grok API key, kept in local extension storage and sent only to that provider; with GitHub sync on, their GitHub sign-in token, sent only to GitHub.
 - [x] **User activity**: the extension notices Run and Submit clicks and their keyboard shortcuts on problem pages, and reads LeetCode's accepted verdict from the page's own result request to record solved problems locally.
 - [x] **Personally identifiable information**: with GitHub sync on, the user's GitHub account name and avatar address, shown in Settings and never sent anywhere else.
 - [ ] Health information
