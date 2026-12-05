@@ -775,7 +775,7 @@ import { PROVIDERS } from "./shared/providers.js";
   // What the tutor runs on right now, from what is saved.
   // The light at the top of the Model card: whether the helper's CLI is signed in to the subscription whose
   // add row or default model is showing. Asked of the helper (never guessed), at most every 20 seconds.
-  const signedIn = {}; // provider -> true | false | null (could not be asked)
+  const signedIn = {}; // provider -> true | false | "old" (helper too old to ask) | null (could not be asked)
   const signInAskedAt = {};
   function lightProvider() {
     const open = addOpen || draftProfiles.length === 0;
@@ -797,6 +797,10 @@ import { PROVIDERS } from "./shared/providers.js";
     } else if (signedIn[id] === false) {
       state = "warn";
       text = "Not signed in";
+    } else if (signedIn[id] === "old") {
+      // A helper from before the sign-in check (0.1.7) cannot answer it.
+      state = "warn";
+      text = "Update the helper";
     } else text = signedIn[id] === null ? "Sign-in unknown" : "Checking";
     if (state === "ok") light.setAttribute("data-ok", "");
     else light.removeAttribute("data-ok");
@@ -807,7 +811,7 @@ import { PROVIDERS } from "./shared/providers.js";
     if (helper && Date.now() - (signInAskedAt[id] || 0) > 20000) {
       signInAskedAt[id] = Date.now();
       rpc("signIn", { provider: id }).then((res) => {
-        signedIn[id] = res.ok ? res.result.signedIn : null;
+        signedIn[id] = res.ok ? res.result.signedIn : /unknown settings method/.test((res.error && res.error.message) || "") ? "old" : null;
         renderSignInLight();
       });
     }

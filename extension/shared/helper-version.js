@@ -15,7 +15,9 @@ import { compareVersions, parseVersion } from './version.js';
 
 // 0.1.6: the mode switch (`switchMode`), the editable prompts, and the helper
 // updating itself.
-export const MIN_HELPER_VERSION = '0.1.6';
+// 0.1.7: the sign-in check (`signIn`), Claude and ChatGPT sign-in from
+// Settings, and the Gemini and Grok providers.
+export const MIN_HELPER_VERSION = '0.1.7';
 
 // True when the helper reports a version older than the minimum. A helper that
 // reports nothing readable is not called old: nothing is known about it.
