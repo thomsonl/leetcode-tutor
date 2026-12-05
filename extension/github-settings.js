@@ -257,7 +257,7 @@ function startGitHubCard() {
     if (!state.repo) return;
     const controls = el("div", "gh-controls");
     controls.appendChild(
-      segmented("Repo visibility", "Make the repo private or public", [[true, "Private"], [false, "Public"]], confirmPublic ? false : state.private !== false, (isPrivate) => {
+      segmented("Repo visibility", "Make the repo private or public", [[true, "Private"], [false, "Public"]], state.private !== false, (isPrivate) => {
         if (isPrivate) {
           confirmPublic = false;
           act({ type: "lc-tutor:github-visibility", private: true }, "Could not change the repo's visibility.");

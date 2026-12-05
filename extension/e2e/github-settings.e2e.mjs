@@ -173,6 +173,9 @@ try {
     await page.eval(`[...document.querySelectorAll('.gh-seg')][0].querySelectorAll('.prompt-tab')[1].click()`);
     await page.waitFor(`document.querySelector('.gh-confirm')`, { what: 'the question' });
     check((await patches()) === 0, 'GitHub was told before the answer');
+    // Nothing changed yet, so the switch still says Private while it asks.
+    check((await pressed()) === 'Private', `the switch showed ${await pressed()} before the answer`);
+    check((await page.eval(`getComputedStyle([...document.querySelectorAll('.gh-seg')][0]).getPropertyValue('--i').trim()`)) === '0', 'the highlight moved to Public before the answer');
     await shot('gh-public-confirm');
     await page.eval(`[...document.querySelectorAll('.gh-confirm button')].find((b) => b.textContent === 'Keep private').click()`);
     check(!(await page.eval(`Boolean(document.querySelector('.gh-confirm'))`)), 'the question stayed');
