@@ -43,6 +43,7 @@ import {
   normalizeSecrets,
   normalizeSettings,
   originPatternFor,
+  accessRequest,
   profileEntry,
   profileProblem,
   publicView,
@@ -91,6 +92,8 @@ export function createTutorService({
   buildBackendImpl = buildBackend,
   onRuntime = () => {},
   helperProblem = async () => null,
+  // Firefox: an API key is sent only with the student's data consent too.
+  dataConsent = false,
 }) {
   const hub = createEventHub();
   const engine = createTutorEngine({ hub, log });
@@ -119,7 +122,7 @@ export function createTutorService({
     const pattern = originPatternFor(serverUrlFor(current));
     if (!pattern) return { pattern: null, granted: true };
     try {
-      return { pattern, granted: Boolean(await permissions.contains({ origins: [pattern] })) };
+      return { pattern, granted: Boolean(await permissions.contains(accessRequest(pattern, current.provider, dataConsent))) };
     } catch {
       return { pattern, granted: false };
     }

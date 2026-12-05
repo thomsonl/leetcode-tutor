@@ -3,9 +3,11 @@
 This file is the project's committed home for project-intrinsic agent knowledge: build, test, release, architecture, and sharp-edge notes that should travel with the code.
 
 - Four components, each self-contained with no shared build tooling: `extension/` (MV3 content script, no build step - loads unpacked in Chrome, and as a temporary add-on in Firefox/Zen via `about:debugging#/runtime/this-firefox`; carries `browser_specific_settings.gecko.id` for Firefox and, since Mozilla's November 2025
-  policy change, `gecko.data_collection_permissions` - required for all new AMO submissions,
-  declared as `websiteContent`/`required` because the extension transmits captured problem
-  content and code to the local relay server and Mozilla counts localhost as "transmission" too),
+  policy change, `gecko.data_collection_permissions` - required for all new AMO submissions;
+  `websiteContent` and `personalCommunications` are `required` (problem, code and typed messages go to the
+  chosen provider, and Mozilla counts localhost as "transmission" too) and `authenticationInfo` is
+  `optional`, asked at run time with the host permission before an API key or the GitHub token is sent;
+  see `AMO_SUBMISSION_CHECKLIST.md`),
   `relay-server/` (plain Node `http`, no deps), `vault-tool/` (Node CLI, no deps), `companion/` (single-process Node program, ESM, one real dependency - `@anthropic-ai/claude-agent-sdk` - for its Claude backend). See `README.md` for setup/usage of all four.
 - The extension reads code from Monaco's actual editor model (`monaco.editor.getEditors()`, filtered to the
   editor whose DOM node has a non-zero `getBoundingClientRect()` - LeetCode has a second, hidden/offscreen

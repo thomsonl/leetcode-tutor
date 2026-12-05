@@ -376,6 +376,34 @@ export function originPatternForProvider(id, baseUrl = null) {
   return originPatternFor(serverUrlFor({ provider: id, providers: { [id]: fields } }));
 }
 
+// Firefox's data collection consent (manifest
+// browser_specific_settings.gecko.data_collection_permissions): sending the
+// student's own API key to its provider, or their GitHub sign-in to GitHub,
+// is "authenticationInfo", an optional category Firefox asks about at run
+// time, in the same prompt as the host permission. Chrome has no such
+// categories (and refuses the key), so it is added on Firefox only.
+export const KEY_DATA_COLLECTION = ['authenticationInfo'];
+
+// Whether the browser asks for data collection consent (Firefox).
+export function usesDataConsent(runtime) {
+  try {
+    return Boolean(runtime && typeof runtime.getURL === 'function' && runtime.getURL('').startsWith('moz-extension:'));
+  } catch {
+    return false;
+  }
+}
+
+// Whether provider `id` sends an API key to its server.
+export function sendsKey(id) {
+  return Boolean(PROVIDERS[id] && PROVIDERS[id].requires.includes('apiKey'));
+}
+
+// The permissions request (for permissions.request or .contains) to reach
+// provider `id` at `pattern`, with key consent where the browser asks for it.
+export function accessRequest(pattern, id, dataConsent = false) {
+  return { origins: [pattern], ...(dataConsent && sendsKey(id) ? { data_collection: KEY_DATA_COLLECTION } : {}) };
+}
+
 // The non-secret summary for the panel header ({ provider, label, model }).
 export function statusSummary(settings) {
   const id = settings.provider;

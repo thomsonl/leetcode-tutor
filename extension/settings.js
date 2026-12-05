@@ -29,7 +29,7 @@
 // the provider catalog) is imported from shared/, never copied here.
 
 import { API_PROVIDERS, detectApiProvider } from "./shared/api-keys.js";
-import { originPatternForProvider } from "./shared/extension-settings.js";
+import { accessRequest, originPatternForProvider, usesDataConsent } from "./shared/extension-settings.js";
 import { HELPER_HOST_NAME } from "./shared/helper-launcher.js";
 import { FALLBACK_TIERS, openaiModelName, tiersFrom } from "./shared/model-aliases.js";
 import { CLAUDE_LATEST, claudeApiName, geminiName, grokName } from "./shared/profiles.js";
@@ -184,11 +184,12 @@ import { PROVIDERS } from "./shared/providers.js";
 
   // Must be called straight from a click, before anything is awaited, or the
   // browser refuses to ask. Resolves true when the extension may reach the
-  // server (already allowed, or the user just allowed it).
-  function requestPermission(pattern) {
+  // server (already allowed, or the user just allowed it). On Firefox a
+  // provider that sends an API key also asks for consent to send it.
+  function requestPermission(pattern, id = selected) {
     if (!pattern) return Promise.resolve(true);
     try {
-      return Promise.resolve(api.permissions.request({ origins: [pattern] })).then(Boolean, () => false);
+      return Promise.resolve(api.permissions.request(accessRequest(pattern, id, usesDataConsent(api.runtime)))).then(Boolean, () => false);
     } catch {
       return Promise.resolve(false);
     }
@@ -1941,7 +1942,7 @@ import { PROVIDERS } from "./shared/providers.js";
     const inBrowser = runtimeOf(id) === "extension";
     // Asked first, while this still counts as the click.
     const pattern = inBrowser ? originPatternFor(id) : null;
-    const allowed = inBrowser && !quiet ? requestPermission(pattern) : Promise.resolve(true);
+    const allowed = inBrowser && !quiet ? requestPermission(pattern, id) : Promise.resolve(true);
     // The Refresh button and its note are in the add row, which may be closed.
     const say = (text) => {
       modelsNote[id] = text;

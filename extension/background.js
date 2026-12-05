@@ -21,7 +21,7 @@
 // API. No message to a content script carries one (tutor-service.js).
 
 import { createTutorService, SETTINGS_KEY } from "./shared/tutor-service.js";
-import { normalizeSettings, setHelperAvailable } from "./shared/extension-settings.js";
+import { KEY_DATA_COLLECTION, normalizeSettings, setHelperAvailable, usesDataConsent } from "./shared/extension-settings.js";
 import { createHelperLauncher, HELPER_HOST_NAME } from "./shared/helper-launcher.js";
 import { MIN_HELPER_VERSION, helperTooOld } from "./shared/helper-version.js";
 import { createExtensionUpdater } from "./shared/extension-update.js";
@@ -32,6 +32,8 @@ import { registerUninstallPage } from "./shared/uninstall-page.js";
 import { createUpdateNotice } from "./shared/update-notice.js";
 
 const api = typeof browser !== "undefined" ? browser : chrome;
+// Firefox asks for data collection consent (see KEY_DATA_COLLECTION).
+const DATA_CONSENT = usesDataConsent(api.runtime);
 const PANEL_PORT = "lc-tutor-panel";
 
 const NATIVE = { permissions: ["nativeMessaging"] };
@@ -297,6 +299,7 @@ const service = createTutorService({
     set: (items) => api.storage.local.set(items),
   },
   permissions: { contains: (request) => api.permissions.contains(request) },
+  dataConsent: DATA_CONSENT,
   extensionOrigin: new URL(api.runtime.getURL("")).origin,
   log: (text) => console.warn(`[leetcode-capture] ${text}`),
 });
@@ -336,7 +339,8 @@ const github = createGitHubSync({
     remove: (keys) => api.storage.local.remove(keys),
   },
   fetch: (...args) => fetch(...args),
-  hasAccess: () => api.permissions.contains({ origins: GITHUB_ORIGINS }),
+  // On Firefox the GitHub sign-in is sent only with the student's consent.
+  hasAccess: () => api.permissions.contains({ origins: GITHUB_ORIGINS, ...(DATA_CONSENT ? { data_collection: KEY_DATA_COLLECTION } : {}) }),
   // Sync all runs in an open problem tab, which is signed in to LeetCode.
   startBulk: () => askProblemTabs({ type: "lc-tutor:github-bulk-start" }),
   // A failed commit is tried again by an alarm, which outlives the worker.

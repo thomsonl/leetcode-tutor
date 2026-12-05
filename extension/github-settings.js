@@ -569,7 +569,10 @@
     busy = true;
     draw();
     // Asked first, while the click still counts as the student's own action.
-    const asked = api.permissions.request({ origins: state.origins });
+    // On Firefox, consent to send the GitHub sign-in to GitHub
+    // ("authenticationInfo", optional in the manifest) is asked in the same prompt.
+    const consent = api.runtime.getURL("").startsWith("moz-extension:") ? { data_collection: ["authenticationInfo"] } : {};
+    const asked = api.permissions.request({ origins: state.origins, ...consent });
     Promise.resolve(asked)
       .then(async (granted) => {
         if (!granted) {

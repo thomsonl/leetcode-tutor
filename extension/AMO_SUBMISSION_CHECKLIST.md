@@ -72,15 +72,25 @@ To test without any account: install Ollama, run "ollama pull qwen2.5:0.5b" (any
 
 ## Data collection permissions
 
-The manifest declares `data_collection_permissions.required: ["websiteContent"]`.
-This release also sends the student's typed messages to the provider, and the user's own API key to its provider.
-Decide before submitting whether to add `personalCommunications` (the messages) and `authenticationInfo` (the API key) to the manifest's `required` list, to match the Chrome disclosure in `CHROME_SUBMISSION_CHECKLIST.md`.
-I left the manifest unchanged so that this stays your call.
+Decided for 1.5.0 (Mozilla counts anything handled outside the add-on as transmission, a localhost model server included):
+
+- `required: ["websiteContent", "personalCommunications"]`.
+  The problem text and the editor code (website content) and the messages the student types to the tutor (chat messages) go to the model provider they chose on every turn.
+  Both are the add-on's purpose, so they cannot be opt-out.
+- `optional: ["authenticationInfo"]`.
+  Two opt-in features send a credential: the student's own API key, to its provider (OpenAI, Anthropic, Gemini, Grok), and the GitHub sign-in token, to GitHub.
+  Firefox asks for it at run time in the same prompt as the host permission: when an API key provider is saved, tested or its models listed (`accessRequest` in `shared/extension-settings.js`), and on Connect GitHub (`github-settings.js`).
+  The worker sends neither without it (`permissions.contains` with `data_collection` in `shared/tutor-service.js` and the GitHub `hasAccess` in `background.js`).
+  A local model with no key, and the Claude or ChatGPT subscriptions (the helper's own sign-in, never sent by the add-on), need no consent.
+- Not declared: the GitHub login name and avatar are shown on the Settings page only, never sent anywhere, so they are not transmission.
+  The avatar image is loaded from GitHub's avatar server, the same as any GitHub page.
+
+Built-in consent needs Firefox 140 (desktop) and 142 (Android); `strict_min_version` is 142.
 
 ## Manual steps only you can do
 
 1. Create or sign in to a Mozilla Add-on Developer account.
-2. Decide on the data collection categories above.
+2. Check the data collection categories above still match what the add-on sends.
 3. Take the screenshots on real leetcode.com.
 4. Upload the zip, fill the fields above, paste the reviewer notes, and submit.
 5. Publish the helper to npm (see the Chrome checklist), so the reviewer's `npx` command resolves.

@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTutorService, SECRETS_KEY, SETTINGS_KEY } from './shared/tutor-service.js';
 import { NEW_PROBLEM_NOTICE } from './shared/tutor-engine.js';
-import { buildBackend } from './shared/extension-settings.js';
+import { accessRequest, buildBackend, usesDataConsent } from './shared/extension-settings.js';
 import { StallError } from './shared/stall-fetch.js';
 
 const ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
@@ -834,4 +834,32 @@ test('a model that goes quiet ends the turn as interrupted, keeps what it showed
   port.send({ type: 'message', id: 2, text: 'two', problemSlug: 'two-sum', snapshot: { code: code1 } });
   await settle(service);
   assert.equal(port.events().filter((e) => e.type === 'turn-end').at(-1).text, 'reply 2');
+});
+
+test('on Firefox an API key is sent only with the data consent too; a local model needs only its host', () => {
+  assert.equal(usesDataConsent({ getURL: () => 'moz-extension://abc/' }), true);
+  assert.equal(usesDataConsent({ getURL: () => 'chrome-extension://abc/' }), false);
+  assert.equal(usesDataConsent(undefined), false);
+  assert.deepEqual(accessRequest('https://api.x.ai/*', 'grok', true), { origins: ['https://api.x.ai/*'], data_collection: ['authenticationInfo'] });
+  assert.deepEqual(accessRequest('https://api.anthropic.com/*', 'anthropic', false), { origins: ['https://api.anthropic.com/*'] }, 'Chrome refuses the key, so it is never sent there');
+  assert.deepEqual(accessRequest('http://localhost/*', 'local', true), { origins: ['http://localhost/*'] });
+});
+
+test('the worker builds no API backend on Firefox until the key consent is granted', async () => {
+  const asked = [];
+  const stored = { [SETTINGS_KEY]: { provider: 'anthropic', runtimes: { anthropic: 'extension' }, providers: { anthropic: {} } }, [SECRETS_KEY]: { anthropic: 'sk-ant-hidden-key-123' } };
+  for (const consent of [false, true]) {
+    const backends = recordingBackends();
+    const service = createTutorService({
+      storage: memoryStorage(stored),
+      permissions: { contains: async (request) => (asked.push(request), !request.data_collection || consent) },
+      dataConsent: true,
+      extensionOrigin: ORIGIN,
+      buildBackendImpl: backends.impl,
+    });
+    await service.ready;
+    await settle(service);
+    assert.equal(backends.built.length, consent ? 1 : 0, consent ? 'built with consent' : 'nothing built without it');
+  }
+  assert.ok(asked.every((r) => r.data_collection && r.data_collection[0] === 'authenticationInfo'));
 });
