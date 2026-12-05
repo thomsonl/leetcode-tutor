@@ -1804,8 +1804,26 @@ import { PROVIDERS } from "./shared/providers.js";
     addOpen = false;
     chooseDefault(profile.id);
     if (typedKey && $(`${provider}-apiKey`)) $(`${provider}-apiKey`).value = typedKey;
-    profilesNote("ok", `Added ${profileName(profile)}.`);
+    // Said once the save lands (settleAdd), not before: the browser may
+    // still be asking whether the extension may reach the provider.
+    pendingAdd = { id: profile.id, name: profileName(profile) };
+    profilesNote("", `Adding ${pendingAdd.name}...`);
     if ($("add-toggle")) $("add-toggle").focus();
+  }
+
+  // A model added in the list but not saved yet: { id, name } or null.
+  let pendingAdd = null;
+
+  // After a save: the added model is in (say so), or nothing was pending.
+  function settleAdd() {
+    const added = pendingAdd && draftProfiles.some((p) => p.id === pendingAdd.id) ? pendingAdd : null;
+    pendingAdd = null;
+    profilesNote(added ? "ok" : null, added ? `Added ${added.name}.` : "");
+  }
+
+  // A save that did not land leaves the added model only on this page.
+  function addNotSaved() {
+    if (pendingAdd) profilesNote("error", `${pendingAdd.name} is not saved yet.`);
   }
 
   function renderProfiles() {
@@ -2021,6 +2039,7 @@ import { PROVIDERS } from "./shared/providers.js";
     // Not saved, and the form keeps what was entered: fixing the field saves
     // again. Focus is not moved, since the student may be typing elsewhere.
     showResult("save-result", "error", `Not saved. ${readableError(error)}`);
+    addNotSaved();
     const target = error.field === "model" ? $(`profile-${draftActive}-radio`) : error.field ? $(`${selected}-${error.field}`) : null;
     if (target) target.setAttribute("aria-invalid", "true");
     // A removal the helper refused leaves the key as it was.
@@ -2077,6 +2096,7 @@ import { PROVIDERS } from "./shared/providers.js";
     // it or choosing where it runs shows what is missing, not an error.
     if (keyMissing(selected)) {
       showResult("save-result", "", `Enter the ${catalog[selected].label} to start using it.`);
+      addNotSaved();
       return;
     }
     saving = true;
@@ -2145,11 +2165,25 @@ import { PROVIDERS } from "./shared/providers.js";
     // never does.
     const allowed = inBrowser ? requestPermission(pattern) : Promise.resolve(true);
     showResult("save-result", "", "Saving...");
+    let asking = inBrowser;
+    if (inBrowser && pendingAdd) {
+      // While the browser's prompt is open, say what it waits for.
+      const name = pendingAdd.name;
+      Promise.resolve(api.permissions.contains({ origins: [pattern] })).then(
+        (has) => {
+          if (asking && !has && pendingAdd && pendingAdd.name === name) profilesNote("", `Adding ${name}... Allow ${pattern.replace(/\/\*$/, "")} in the browser's prompt to save it.`);
+        },
+        () => {}
+      );
+    }
     const plan = profilesForSave();
     if (inBrowser) {
       const patch = extensionPatch(plan);
-      if (!(await allowed)) {
+      const granted = await allowed;
+      asking = false;
+      if (!granted) {
         showNotAllowed(pattern);
+        addNotSaved();
         return;
       }
       const res = await worker("lc-tutor:settings-save", { patch });
@@ -2160,7 +2194,7 @@ import { PROVIDERS } from "./shared/providers.js";
       forgetKeyActions("extension");
       ext = res.result;
       loadDraft(ext.settings);
-      profilesNote(null, "");
+      settleAdd();
       renderAfterSave();
       showResult("save-result", "ok", `Saved. The tutor now runs in the browser with ${activeLabel(ext.active)}.`);
       syncHelperProfiles(plan);
@@ -2179,8 +2213,8 @@ import { PROVIDERS } from "./shared/providers.js";
     if (routed.ok) {
       ext = routed.result;
       loadDraft(ext.settings);
-      profilesNote(null, "");
-    }
+      settleAdd();
+    } else addNotSaved();
     forgetKeyActions("helper");
     selected = provider;
     renderAfterSave();

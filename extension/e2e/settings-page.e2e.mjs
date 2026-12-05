@@ -941,6 +941,40 @@ await scenario('API type starts on no provider, picking one fills in the start o
   await page.screenshot(path.join(shots, 'api-row.png'), { width: 1100, height: 700 });
 });
 
+const addApiModel = async (page, key, model) => {
+  await openAdd(page);
+  await page.eval(`(() => { const t = document.getElementById('add-type'); t.value = 'api'; t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.type('#add-apikey', key);
+  await page.eval(`(() => { const m = document.getElementById('add-model'); m.value = ${JSON.stringify(model)}; m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.click('#add-profile-button');
+  return text(page, '#profiles-note');
+};
+
+await scenario('an API model added while the browser still asks for access says it is waiting for that, never Added', null, async (page) => {
+  // api.x.ai is not granted in this copy, and a headless browser leaves the prompt open.
+  assert.match(await addApiModel(page, 'xai-AbCdEf1234567890AbCdEf', 'grok-4.7'), /^Adding Grok 4\.7\.\.\./, 'not "Added" before the save');
+  await page.waitFor(`document.getElementById('profiles-note').textContent === "Adding Grok 4.7... Allow https://api.x.ai in the browser's prompt to save it."`, { what: 'the wait for the prompt' });
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.doesNotMatch(await text(page, '#profiles-note'), /^Added/);
+  await page.screenshot(path.join(shots, 'add-pending.png'), { width: 1100, height: 700 });
+});
+
+await scenario('an added API model says Added once its save lands, and that it is not saved when the browser refuses access', null, async (page) => {
+  await page.eval(`window.__realRequest = chrome.permissions.request.bind(chrome.permissions); chrome.permissions.request = async () => false`);
+  assert.match(await addApiModel(page, 'xai-AbCdEf1234567890AbCdEf', 'grok-4.7'), /^Adding Grok 4\.7/);
+  await page.waitFor(`document.getElementById('profiles-note').textContent === 'Grok 4.7 is not saved yet.'`, { what: 'the refusal', timeout: 20000 });
+  assert.match(await text(page, '#save-result'), /has not allowed the extension to reach https:\/\/api\.x\.ai/);
+  let stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
+  assert.ok(!((stored.tutorSettings && stored.tutorSettings.profiles) || []).some((p) => p.provider === 'grok'), 'nothing was saved');
+  // api.anthropic.com is granted in this copy: the save lands, then it says Added.
+  await page.eval(`chrome.permissions.request = window.__realRequest`);
+  await page.click(`#profile-${(await profileRows(page))[0].id}-remove`);
+  assert.match(await addApiModel(page, 'sk-ant-SECOND-KEY-1234567890', 'claude-sonnet-5-5'), /^Adding /);
+  await page.waitFor(`/^Added /.test(document.getElementById('profiles-note').textContent)`, { what: 'Added', timeout: 20000 });
+  stored = await browser.serviceWorkerEval(`chrome.storage.local.get(null)`);
+  assert.ok(stored.tutorSettings.profiles.some((p) => p.provider === 'anthropic'), 'saved');
+});
+
 await scenario('local server settings edited in Advanced while a subscription is selected are saved too, and the history length sits in that group', companion({ stored: applyPatch(emptySettings(), { provider: 'claude' }) }), async (page) => {
   assert.equal(await page.eval(`document.querySelector('#local-server #localMaxHistoryTurns') !== null && document.querySelector('#behavior #localMaxHistoryTurns') === null`), true, 'the exchanges setting is in the Local server group');
   await page.eval(`document.getElementById('local-server').open = true`);
