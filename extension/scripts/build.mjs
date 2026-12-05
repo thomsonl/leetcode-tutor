@@ -9,15 +9,20 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { shippedIconFiles } from '../shared/company-icons.js';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Names excluded at any depth.
 const EXCLUDED_NAMES = new Set(['e2e', 'package.json', 'PRIVACY_POLICY.md', 'web-ext-artifacts', 'node_modules', 'scripts', 'store-assets']);
 
+// Company logos a tile can show; one another logo covers is left out (shared/company-icons.js).
+const SHIPPED_ICONS = shippedIconFiles();
+
 export function isExcluded(relPath) {
   const parts = relPath.split(sep);
   const name = basename(relPath);
+  if (parts[0] === 'company-icons' && /\.(png|svg)$/.test(name) && !SHIPPED_ICONS.has(parts.join('/'))) return true;
   if (parts.some((p) => EXCLUDED_NAMES.has(p))) return true;
   if (/\.test\.(js|mjs)$/.test(name)) return true;
   if (name.endsWith('_CHECKLIST.md')) return true;

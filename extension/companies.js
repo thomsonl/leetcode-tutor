@@ -11,11 +11,7 @@
 // An ES module like changelog.js, loaded by settings.html.
 
 import { COMPANY_DATA_BASE, createCompanyData } from './shared/company-data.js';
-import { COMPANY_ICONS } from './shared/company-icon-map.js';
-import { OFFICIAL_ICONS } from './shared/company-official-icons.js';
-import { LEETCODE_ICONS } from './shared/company-leetcode-icons.js';
-
-const LEETCODE_SET = new Set(LEETCODE_ICONS);
+import { iconFor } from './shared/company-icons.js';
 import { SOLVED_KEY, normalizeSolved } from './shared/solved.js';
 
 // The company opened last, so the popup can start on its list.
@@ -37,7 +33,7 @@ const MAX_DEFAULT_CANDIDATES = 120;
 export const displayName = (company) => DISPLAY_NAMES[company.slug] || company.name;
 
 // Whether a company has a bundled logo of any kind (not just letters).
-export const hasIcon = (slug) => LEETCODE_SET.has(slug) || Boolean(OFFICIAL_ICONS[slug]) || Boolean(COMPANY_ICONS[slug]);
+export const hasIcon = (slug) => iconFor(slug) !== null;
 
 // The companies the grid shows: the featured ones when nothing is typed, else
 // every company whose name (or the name it is shown under) holds the text.
@@ -97,17 +93,13 @@ export function initials(name) {
 // The tile for a company: its bundled logo on the brand's color, else letters.
 export function companyTile(slug, name, extraClass = '') {
   const cls = `company-tile${extraClass ? ` ${extraClass}` : ''}`;
-  // The icon LeetCode uses for the company comes first: a square image that fills the tile (company-icons/leetcode/).
-  if (LEETCODE_SET.has(slug)) {
-    return h('span', { class: `${cls} official full`, 'aria-hidden': 'true' }, h('img', { src: `company-icons/leetcode/${slug}.png`, alt: '' }));
-  }
-  // Then the company's own site icon, unmodified.
-  const official = OFFICIAL_ICONS[slug];
-  if (official) {
-    return h('span', { class: `${cls} official ${official}`, 'aria-hidden': 'true' }, h('img', { src: `company-icons/official/${slug}.png`, alt: '' }));
-  }
-  const bg = COMPANY_ICONS[slug];
-  if (bg) return h('span', { class: `${cls} has-logo`, 'aria-hidden': 'true', style: `background:#${bg}` }, h('img', { src: `company-icons/${slug}.svg`, alt: '', width: '28', height: '28' }));
+  // Which logo wins is shared/company-icons.js's rule.
+  const icon = iconFor(slug);
+  // The icon LeetCode uses: a square image that fills the tile.
+  if (icon && icon.kind === 'leetcode') return h('span', { class: `${cls} official full`, 'aria-hidden': 'true' }, h('img', { src: icon.file, alt: '' }));
+  // The company's own site icon, unmodified.
+  if (icon && icon.kind === 'official') return h('span', { class: `${cls} official ${icon.fit}`, 'aria-hidden': 'true' }, h('img', { src: icon.file, alt: '' }));
+  if (icon) return h('span', { class: `${cls} has-logo`, 'aria-hidden': 'true', style: `background:#${icon.bg}` }, h('img', { src: icon.file, alt: '', width: '28', height: '28' }));
   return h('span', { class: cls, 'aria-hidden': 'true', text: initials(name), style: `--hue:${tileHue(slug)}` });
 }
 

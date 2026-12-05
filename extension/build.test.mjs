@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build, defaultOut, parseArgs } from './scripts/build.mjs';
+import { iconFor, shippedIconFiles } from './shared/company-icons.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'lc-build-'));
 const source = JSON.parse(readFileSync(new URL('./manifest.json', import.meta.url), 'utf8'));
@@ -51,6 +52,20 @@ test('no test, e2e, tooling or doc files leak, and runtime files are present', (
       assert.ok(files.includes(f), `${browser} build is missing ${f}`);
     }
   }
+});
+
+test('every company logo a tile can show is shipped, and none it never shows', () => {
+  const promised = shippedIconFiles();
+  for (const f of promised) assert.ok(existsSync(new URL(`./${f}`, import.meta.url)), `a map names ${f}, which is not in the source`);
+  for (const browser of ['chrome', 'firefox']) {
+    const logos = walk(join(tmp, browser)).filter((f) => /^company-icons\/.*\.(png|svg)$/.test(f.split('\\').join('/')));
+    const shipped = new Set(logos.map((f) => f.split('\\').join('/')));
+    for (const f of shipped) assert.ok(promised.has(f), `${browser} ships ${f}, which no tile shows`);
+    for (const f of promised) assert.ok(shipped.has(f), `${browser} is missing ${f}`);
+  }
+  // A company with logos from several sources shows the first: LeetCode's, then its own site's, then Simple Icons'.
+  assert.equal(iconFor('google').kind, 'leetcode');
+  assert.equal(iconFor('no-such-company'), null);
 });
 
 test('cleanup', () => rmSync(tmp, { recursive: true, force: true }));

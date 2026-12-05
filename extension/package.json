@@ -6,7 +6,7 @@
   "scripts": {
     "test": "node --test content.test.js panel.test.js shared.test.js adapters.test.mjs engine.test.mjs helper-launcher.test.mjs layout-bridge.test.js build.test.mjs roadmap.test.mjs solved.test.mjs problem-index.test.mjs practice.test.mjs reply-guard.test.mjs uninstall-page.test.mjs modes.test.mjs changelog.test.mjs update-notice.test.mjs upgrade.test.mjs extension-update.test.mjs model-aliases.test.mjs company-data.test.mjs companies.test.mjs api-keys.test.mjs github-sync.test.mjs",
     "lint:amo": "npx --yes web-ext lint --source-dir . --ignore-files \"*.test.js\" \"*.test.mjs\" \"scripts\" \"scripts/**\" \"shared/package.json\" \"e2e\" \"e2e/**\" \"store-assets\" \"store-assets/**\" \"package.json\" \"AMO_SUBMISSION_CHECKLIST.md\" \"CHROME_SUBMISSION_CHECKLIST.md\" \"PRIVACY_POLICY.md\" \"web-ext-artifacts/**\" \"icons/screenshot*\"",
-    "build:amo": "npx --yes web-ext build --source-dir . --overwrite-dest --ignore-files \"*.test.js\" \"*.test.mjs\" \"scripts\" \"scripts/**\" \"shared/package.json\" \"e2e\" \"e2e/**\" \"store-assets\" \"store-assets/**\" \"package.json\" \"AMO_SUBMISSION_CHECKLIST.md\" \"CHROME_SUBMISSION_CHECKLIST.md\" \"PRIVACY_POLICY.md\" \"web-ext-artifacts/**\" \"icons/screenshot*\"",
+    "build:amo": "node scripts/build.mjs --browser firefox && npx --yes web-ext build --source-dir ../dist/firefox --artifacts-dir web-ext-artifacts --filename \"leetcode_capture-{version}.zip\" --overwrite-dest",
     "e2e:setup": "npm ci --prefix e2e/flexlayout",
     "build:chrome": "node scripts/build.mjs --browser chrome && npx --yes web-ext build --source-dir ../dist/chrome --artifacts-dir web-ext-artifacts --filename \"leetcode_capture-chrome-{version}.zip\" --overwrite-dest"
   }
