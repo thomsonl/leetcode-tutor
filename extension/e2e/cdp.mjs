@@ -177,16 +177,27 @@ class Page {
 // `headless: false` opens a visible window (the demo script), and `profileDir`
 // reuses a folder that outlives the browser (so a sign-in is kept) instead of
 // a fresh temporary one that close() deletes.
-export async function launch({ extensionDir = null, port = 9300 + Math.floor(Math.random() * 600), env = {}, setupProfile = null, args = [], headless = true, profileDir = null } = {}) {
+//
+// Without `port`, Chromium asks the OS for a free debug port (port 0, read
+// back from the profile's DevToolsActivePort file), so a test browser can never
+// take a port another browser already holds. LIVE_WINDOW_PORT (the owner's
+// persistent live window, demo/live-window.mjs) is refused unless asked for
+// by name, so no test can ever attach to or collide with that window.
+export const LIVE_WINDOW_PORT = 9321;
+
+export async function launch({ extensionDir = null, port = null, env = {}, setupProfile = null, args = [], headless = true, profileDir = null, allowLivePort = false } = {}) {
+  if (port === LIVE_WINDOW_PORT && !allowLivePort) throw new Error(`port ${LIVE_WINDOW_PORT} belongs to the live window; pass allowLivePort: true to use it`);
   const profile = profileDir || fs.mkdtempSync(path.join(os.tmpdir(), 'lc-e2e-profile-'));
   if (profileDir) fs.mkdirSync(profileDir, { recursive: true });
   if (setupProfile) setupProfile(profile);
+  const activePortFile = path.join(profile, 'DevToolsActivePort');
+  fs.rmSync(activePortFile, { force: true });
   const child = spawn(
     findChromium(),
     [
       ...(headless ? ['--headless=new', '--disable-gpu'] : []),
       '--no-sandbox',
-      `--remote-debugging-port=${port}`,
+      `--remote-debugging-port=${port ?? 0}`,
       `--user-data-dir=${profile}`,
       ...(extensionDir ? [`--load-extension=${extensionDir}`, `--disable-extensions-except=${extensionDir}`] : []),
       ...args,
@@ -209,8 +220,31 @@ export async function launch({ extensionDir = null, port = 9300 + Math.floor(Mat
   };
   process.once('exit', reap);
 
-  const json = async (p) => (await fetch(`http://127.0.0.1:${port}${p}`)).json();
   const deadline = Date.now() + 15000;
+  if (port == null) {
+    for (;;) {
+      try {
+        const first = fs.readFileSync(activePortFile, 'utf8').split('\n')[0];
+        if (/^\d+$/.test(first)) {
+          port = Number(first);
+          break;
+        }
+      } catch {
+        // not written yet
+      }
+      if (Date.now() > deadline || child.exitCode !== null) {
+        child.kill();
+        throw new Error(`Chromium did not report its debug port. stderr:\n${stderr.slice(-1500)}`);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await sleep(100);
+    }
+    if (port === LIVE_WINDOW_PORT) {
+      child.kill();
+      throw new Error(`Chromium was given port ${LIVE_WINDOW_PORT}, which belongs to the live window`);
+    }
+  }
+  const json = async (p) => (await fetch(`http://127.0.0.1:${port}${p}`)).json();
   let extensionId = null;
   // Chromium ships built-in extensions with their own workers, so identify ours
   // by asking each worker for its manifest name and matching the name in the

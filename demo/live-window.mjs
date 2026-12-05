@@ -81,6 +81,7 @@ const browser = await launch({
   extensionDir: dirs.ext,
   profileDir: dirs.profile,
   port: debugPort,
+  allowLivePort: true,
   headless: false,
   env,
   args: ['--window-size=1440,900', '--force-device-scale-factor=1'],
