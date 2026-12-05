@@ -227,8 +227,18 @@ function formatDate(iso) {
 if ($('app-version')) $('app-version').textContent = `Version ${api.runtime.getManifest().version}`;
 const TABS = ['progress', 'companies', 'settings', 'changelog'];
 const subtitle = (name) => (name === 'progress' ? `Your ${ROADMAP.title} progress` : name === 'companies' ? 'Problems by company' : name === 'changelog' ? "What's new" : 'Settings');
-// The tab an address names: #progress (the Problem Sets tab), #companies or #changelog, else Settings.
-const tabFromHash = () => (['#progress', '#companies', '#changelog'].includes(location.hash) ? location.hash.slice(1) : 'settings');
+const TAB_TITLE = { progress: 'Problem Sets', companies: 'Companies', settings: 'Settings', changelog: 'Changelog' };
+// The tab an address names: #progress (the Problem Sets tab), #companies (or
+// #companies/<slug>, one company's problems) or #changelog, else Settings.
+const HASH = /^#(progress|companies|changelog)(?:\/([a-z0-9-]+))?$/;
+const tabFromHash = () => (HASH.exec(location.hash) || [null, 'settings'])[1];
+const companyFromHash = () => (HASH.exec(location.hash) || [])[2] || null;
+// Keeps the open company in the address, so a reload or a shared link comes back to it.
+const companyNavigated = (slug) => {
+  if (document.body.dataset.tab !== 'companies') return;
+  const url = slug ? `#companies/${slug}` : '#companies';
+  if (location.hash !== url) history.replaceState(null, '', url);
+};
 
 function selectTab(name, { focus = false, push = true } = {}) {
   for (const tab of TABS) {
@@ -240,13 +250,15 @@ function selectTab(name, { focus = false, push = true } = {}) {
     if (on && focus) button.focus();
   }
   document.body.dataset.tab = name;
+  document.title = `MyLeet: ${TAB_TITLE[name]}`;
   if ($('page-sub')) $('page-sub').textContent = subtitle(name);
   if (push) {
     const url = name === 'progress' || name === 'companies' || name === 'changelog' ? `#${name}` : `${location.pathname}${location.search}`;
     history.replaceState(null, '', url);
   }
   if (name === 'changelog') showChangelog($('panel-changelog'));
-  if (name === 'companies') showCompanies($('panel-companies'));
+  // A tab click keeps the company that was open; an address names its own.
+  if (name === 'companies') showCompanies($('panel-companies'), { slug: push ? undefined : companyFromHash(), navigate: companyNavigated });
   if (name === 'progress') {
     if (!built) build();
     else layoutView();

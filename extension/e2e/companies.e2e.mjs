@@ -136,8 +136,27 @@ try {
     await page.waitFor(`document.querySelector('.company[data-slug="google"]')`, { what: 'Google' });
     await page.click('.company[data-slug="google"]');
     await page.waitFor(`document.querySelector('.problem-link')`, { what: 'the list' });
+    check(await page.eval(`location.hash === '#companies/google' && document.title === 'MyLeet: Companies'`), 'the address names the company and the title the tab');
     await page.click('#companies-back');
     await page.waitFor(`document.querySelector('.company')`, { what: 'the grid again' });
+    check(await page.eval(`location.hash === '#companies'`), 'the address drops the company');
+    page.close();
+  });
+
+  await scenario('an address naming a company opens it, a tab click keeps it, and #companies shows the grid', async () => {
+    const page = await open('#companies/google');
+    await page.waitFor(`document.querySelector('.problem-link')`, { what: 'Google from the address' });
+    check(await page.eval(`document.querySelector('.company-back') !== null && location.hash === '#companies/google'`), 'Google is open');
+    await page.eval(`document.getElementById('tab-settings').click()`);
+    check(await page.eval(`document.title === 'MyLeet: Settings' && location.hash === ''`), 'Settings has its own title and address');
+    await page.eval(`document.getElementById('tab-companies').click()`);
+    await page.waitFor(`document.querySelector('.problem-link')`, { what: 'Google kept across tabs' });
+    check(await page.eval(`location.hash === '#companies/google'`), `a tab click keeps the open company: ${await page.eval('location.hash')}`);
+    await page.eval(`location.hash = '#companies'`);
+    await page.waitFor(`document.querySelector('.company') && !document.querySelector('.problem-link')`, { what: 'the grid from the address' });
+    await page.eval(`location.hash = '#companies/nope'`);
+    await page.waitFor(`location.hash === '#companies'`, { what: 'an unknown company falls back to the grid' });
+    check(await page.eval(`document.querySelector('.company') !== null`), 'the grid shows');
     page.close();
   });
 

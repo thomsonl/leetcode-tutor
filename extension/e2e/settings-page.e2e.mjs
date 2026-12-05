@@ -222,7 +222,7 @@ await scenario('first run shows the historic default (Claude subscription) and t
   assert.equal(await page.eval(`document.getElementById('add-type').value + ':' + document.getElementById('add-provider').value`), 'subscription:claude', 'the add row starts on the historic default');
   // The page carries the store name (the manifest's), in its heading and tab title.
   assert.equal(await text(page, 'h1'), "MyLeet");
-  assert.equal(await page.eval('document.title'), "MyLeet settings");
+  assert.equal(await page.eval('document.title'), "MyLeet: Settings");
   // Nothing is saved anywhere: the companion runs its built-in default, which
   // the form starts on, but the header must not call it a saved choice.
   assert.equal(await text(page, '#connection-text'), 'Helper working, no model saved');

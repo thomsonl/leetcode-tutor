@@ -130,6 +130,12 @@ function h(tag, attrs, ...children) {
 let data = null;
 let panelNode = null;
 let state = { view: 'grid', query: '', slug: null, sort: { key: 'frequency', dir: 'desc' } };
+// Told which company is open (null for the grid) each time that changes, so
+// the Settings page can keep it in its address. The popup passes none.
+let onNavigate = null;
+const navigated = () => {
+  if (onNavigate) onNavigate(state.view === 'list' ? state.slug : null);
+};
 let index = null;
 let company = null;
 let solved = {};
@@ -252,6 +258,7 @@ function listView() {
     state.view = 'grid';
     state.slug = null;
     render();
+    navigated();
     const search = document.getElementById('company-search');
     if (search) search.focus();
   });
@@ -315,6 +322,7 @@ async function openCompany(slug) {
   company = null;
   notice = '';
   render();
+  navigated();
   const res = await companyData().company(slug);
   if (state.slug !== slug) return;
   if (res.ok) company = res;
@@ -336,9 +344,12 @@ let started = false;
 // Draws the tab into `panel`. Called each time the tab opens: the solved marks
 // are read again, and the company list is refreshed when it is a day old.
 // `defaultToLast` (the popup on the problem page): the first time, open the
-// company looked at last instead of the grid.
-export async function showCompanies(panel, { defaultToLast = false } = {}) {
+// company looked at last instead of the grid. `slug` (the Settings page's
+// address): that company, or the grid for null; left out, the view stays as
+// it was. `navigate` is told when the view changes (see onNavigate).
+export async function showCompanies(panel, { defaultToLast = false, slug, navigate } = {}) {
   panelNode = panel;
+  if (navigate) onNavigate = navigate;
   await readSolved();
   if (!index) {
     state = { ...state, view: 'grid' };
@@ -362,7 +373,16 @@ export async function showCompanies(panel, { defaultToLast = false } = {}) {
     }
   }
   started = true;
+  if (slug !== undefined) {
+    if (slug && index.companies.some((c) => c.slug === slug)) {
+      if (state.view !== 'list' || state.slug !== slug) return void (await openCompany(slug));
+    } else if (state.view === 'list') {
+      state.view = 'grid';
+      state.slug = null;
+    }
+  }
   render();
+  navigated();
 }
 
 if (api.storage && api.storage.onChanged) {
