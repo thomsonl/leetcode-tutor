@@ -2453,8 +2453,18 @@ import { PROVIDERS } from "./shared/providers.js";
     promptDrafts[mode] = savedPrompt(mode);
     renderPrompts();
     const note = await mirrorPromptsToHelper((text) => showResult("prompt-result", "", text));
-    showResult("prompt-result", "ok", `${reset ? "Reset." : "Saved."}${note ? ` ${note}` : ""}`);
+    const done = `${reset ? "Reset." : "Saved."}${note ? ` ${note}` : ""}`;
+    showResult("prompt-result", "ok", done);
+    // A plain "Saved." or "Reset." goes after a moment, as the GitHub card's
+    // notes do; one that says what still needs doing stays.
+    if (!note) {
+      setTimeout(() => {
+        const el = $("prompt-result");
+        if (el && el.textContent === done) showResult("prompt-result", "", "");
+      }, PROMPT_NOTE_MS);
+    }
   }
+  const PROMPT_NOTE_MS = 6000;
 
   // Gives the helper's tutor the same mode and prompts. Quiet when there is
   // no helper in use; otherwise returns a note when it could not be done. When

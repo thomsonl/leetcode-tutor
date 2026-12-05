@@ -329,6 +329,8 @@ try {
     const ui = await promptUi();
     check(ui.text === DEFAULT_PROMPTS.tutor && ui.state === '' && !ui.save && !ui.reset, JSON.stringify(ui));
     check((await stored()).prompts.tutor === null, 'stored as the default again');
+    // The note goes after a moment, like the other notes on the page.
+    await settings.waitFor(`document.getElementById('prompt-result').textContent === ''`, { what: 'the Reset. note to clear', timeout: 9000 });
     await page.send('Page.bringToFront');
     await page.eval(`window.__send('and now?')`);
     await page.waitFor(`window.__replies().some((t) => t.includes('Reply ${model.requests.length + 1}'))`, { what: 'the reply', timeout: 10000 });
