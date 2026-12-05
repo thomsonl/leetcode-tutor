@@ -482,6 +482,15 @@ for (const [status, pattern, kind] of [
   });
 }
 
+await scenario('the Helper card asks the worker as the page opens, not after the 5 s check', null, async (page) => {
+  await page.send('Page.reload');
+  await page.waitFor(`document.readyState === 'complete' && !!document.getElementById('helper-body')`, { what: 'the page again' });
+  const opened = Date.now();
+  await page.waitFor(`!/Looking for the helper/.test(document.getElementById('helper-body').textContent) && document.getElementById('helper-body').textContent.length > 0`, { what: 'the helper answer', timeout: 2500 });
+  assert.ok(Date.now() - opened < 2500);
+  assert.notEqual(await text(page, '#helper-state-text'), 'Checking');
+});
+
 await scenario('no helper at all: a subscription points to the Helper section, the form waits for it, and another model can still be picked', null, async (page) => {
   await useProvider(page, 'claude');
   await page.waitFor(`!document.getElementById('offline').hidden`, { what: 'the helper note' });

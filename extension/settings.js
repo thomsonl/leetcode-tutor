@@ -706,12 +706,14 @@ import { PROVIDERS } from "./shared/providers.js";
   // The Helper card is always there: it is where the helper is set up,
   // checked and updated, whichever model is selected.
   function renderHelper() {
-    const card = $("helper-card");
-    const wasHidden = card.hidden;
-    card.hidden = false;
+    $("helper-card").hidden = false;
     drawHelper();
-    if (wasHidden) refreshHelper();
-    if (!helperTimer) helperTimer = setInterval(() => refreshHelper(), 5000);
+    // Ask at once on the first draw (the worker answers in milliseconds), then
+    // every 5 s; waiting for the first tick left "Looking for the helper..." up.
+    if (!helperTimer) {
+      refreshHelper();
+      helperTimer = setInterval(() => refreshHelper(), 5000);
+    }
   }
 
   // ---- state helpers -----------------------------------------------------------
