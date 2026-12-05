@@ -2103,14 +2103,17 @@ import { PROVIDERS } from "./shared/providers.js";
     loadDraft(ext.settings);
     // The helper keeps its own copy of the list, which would bring the models back on the next visit.
     if (helper) {
-      const emptied = await rpc("setProfiles", { profiles: [] });
+      const emptied = await rpc("setProfiles", { profiles: [], clearChoice: true });
       if (emptied.ok) helper = emptied.result;
     }
     selected = helper && helperChosen() ? helper.settings.provider : "local";
     addOpen = false;
+    // The note under the list keeps what was removed and says what that leaves.
+    const removed = $("profiles-note").textContent.trim();
     clearResults();
     render();
-    showResult("save-result", "ok", "Removed. No model is set up.");
+    showResult("save-result", "ok", "");
+    profilesNote(null, [removed, "No model is set up."].filter(Boolean).join(" "));
   }
 
   // The provider needs a key that is neither saved nor typed.

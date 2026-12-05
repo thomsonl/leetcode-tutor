@@ -251,7 +251,10 @@ export function saveSettings(settings, file = settingsPath()) {
 export function applyPatch(stored, patch) {
   const next = JSON.parse(JSON.stringify(stored));
   if (!patch || typeof patch !== 'object') throw new SettingsError('nothing to save');
-  if (patch.provider !== undefined) {
+  if (patch.provider === null) {
+    // Nothing chosen any more (every model removed in Settings).
+    next.provider = null;
+  } else if (patch.provider !== undefined) {
     if (typeof patch.provider !== 'string' || !PROVIDERS[patch.provider]) {
       throw new SettingsError('unknown provider', 'provider');
     }

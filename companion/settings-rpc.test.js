@@ -280,6 +280,23 @@ test('switchProfile waits for the queued swap; a locked provider or model is ref
   assert.equal(bad.ok, false);
 });
 
+test('setProfiles with clearChoice and no profiles forgets the saved provider, and only then', async (t) => {
+  const { rpc, state, file } = harness(t);
+  await rpc.handle('save', { patch: { provider: 'local', providers: { local: { model: 'm1' } } } });
+  const applied = state.applied.length;
+  await rpc.handle('setProfiles', { profiles: [] });
+  assert.equal(state.stored.provider, 'local', 'an empty list alone keeps the choice');
+  // A list that is not empty never clears it, whatever is asked.
+  await rpc.handle('setProfiles', { profiles: [{ id: 'a', provider: 'local', model: 'm1' }], clearChoice: true });
+  assert.equal(state.stored.provider, 'local');
+  const res = await rpc.handle('setProfiles', { profiles: [], clearChoice: true });
+  assert.equal(res.ok, true);
+  assert.equal(res.result.settings.savedProvider, null);
+  assert.deepEqual([state.stored.provider, state.stored.profiles], [null, []]);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).provider, null, 'and the file on disk');
+  assert.equal(state.applied.length, applied, 'the running backend is left alone');
+});
+
 test('signIn reports whether a subscription CLI is signed in, and unknown when it cannot be asked', async (t) => {
   const answers = { claude: { ok: true }, chatgpt: { ok: false, signedOut: true } };
   const { rpc } = harness(t, {

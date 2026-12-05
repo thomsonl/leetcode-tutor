@@ -108,9 +108,12 @@ export function createSettingsRpc(deps) {
 
   // The options page's list of saved models that run through the helper.
   // Changes nothing about the running backend; an active profile that is no
-  // longer listed is simply no longer one.
-  async function setProfiles({ profiles }) {
-    const next = applyPatch(deps.getStored(), { profiles: Array.isArray(profiles) ? profiles : [] });
+  // longer listed is simply no longer one. `clearChoice` (every model was
+  // removed) also forgets the saved provider, so nothing counts as chosen
+  // and the list is not rebuilt from it on the next start.
+  async function setProfiles({ profiles, clearChoice = false }) {
+    const list = Array.isArray(profiles) ? profiles : [];
+    const next = applyPatch(deps.getStored(), clearChoice === true && list.length === 0 ? { profiles: [], provider: null } : { profiles: list });
     saveSettings(next, deps.file);
     deps.setStored(next);
     return view({ saved: true });

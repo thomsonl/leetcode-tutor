@@ -1069,6 +1069,22 @@ await liveScenario('live: the page reads, tests and saves through the real relay
   await page.screenshot(path.join(shots, 'live-saved-dark.png'), { scheme: 'dark' });
 });
 
+await liveScenario('live: removing every model empties the helper too, and the header says no model is saved', async (page, live) => {
+  assert.match(await text(page, '#connection-text'), /Tutor running: Local model, model-a/);
+  const rows = await profileRows(page);
+  assert.equal(rows.length, 1);
+  await page.click(`#profile-${rows[0].id}-remove`);
+  await page.waitFor(`document.getElementById('save-result').dataset.saved === 'yes'`, { what: 'the removal to be saved', timeout: 20000 });
+  assert.equal(await text(page, '#profiles-note'), 'Removed model-a. No model is set up.');
+  await page.waitFor(`document.getElementById('connection-text').textContent === 'Helper working, no model saved'`, { what: 'the header to follow', timeout: 5000 });
+  const saved = JSON.parse(fs.readFileSync(live.settingsFile, 'utf8'));
+  assert.deepEqual([saved.provider, saved.profiles], [null, []], 'the helper keeps no model either');
+  await page.send('Page.reload');
+  await page.waitFor(`document.getElementById('connection-text').textContent === 'Helper working, no model saved'`, { what: 'the reload' });
+  assert.equal((await profileRows(page)).length, 0, 'the model does not come back from the helper');
+  await page.screenshot(path.join(shots, 'live-removed-last-dark.png'), { scheme: 'dark' });
+});
+
 copy.cleanup();
 console.log(failures ? `\n${failures} scenario(s) FAILED` : `\nall scenarios passed; screenshots in ${shots}`);
 process.exit(failures ? 1 : 0);
