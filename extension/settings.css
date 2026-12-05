@@ -268,6 +268,8 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 .profiles:empty { display: none; }
 .profile { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .profile[data-default] { border-color: var(--line-strong); background: var(--fill); }
+.profile[data-pending] { border-style: dashed; }
+.profile[data-pending] .profile-name { color: var(--muted); }
 .profile > input[type="radio"] { flex: none; margin: 0; accent-color: var(--green); }
 /* As tall as a name line (21px) and a meta line (18px), so the row keeps its
    height while the name field replaces them. */

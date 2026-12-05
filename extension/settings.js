@@ -1510,7 +1510,10 @@ import { PROVIDERS } from "./shared/providers.js";
   }
 
   function profileRow(profile, index) {
-    const isDefault = profile.id === draftActive;
+    // A model added while the browser asks for access to its server (or
+    // after it refused) is drawn as waiting, not as the saved default.
+    const pending = Boolean(waitingAccess && waitingAccess === profile.id && pendingAdd && pendingAdd.id === profile.id);
+    const isDefault = profile.id === draftActive && !pending;
     const name = profileName(profile);
     const radio = h("input", {
       type: "radio",
@@ -1518,6 +1521,7 @@ import { PROVIDERS } from "./shared/providers.js";
       id: `profile-${profile.id}-radio`,
       value: profile.id,
       checked: isDefault,
+      disabled: pending,
       "aria-label": `Use ${name} by default`,
       onchange: () => chooseDefault(profile.id),
     });
@@ -1558,7 +1562,8 @@ import { PROVIDERS } from "./shared/providers.js";
       });
       text = h("div", { class: "profile-text" }, input);
     } else {
-      text = h("label", { class: "profile-text", for: radio.id }, h("span", { class: "profile-name", text: name }), h("span", { class: "profile-meta", text: profileMeta(profile) }));
+      const meta = pending ? `${profileMeta(profile)} \u00b7 Not saved yet` : profileMeta(profile);
+      text = h("label", { class: "profile-text", for: radio.id }, h("span", { class: "profile-name", text: name }), h("span", { class: "profile-meta", text: meta }));
     }
     const actions = h("div", { class: "profile-actions" });
     if (renaming === profile.id) {
@@ -1579,7 +1584,7 @@ import { PROVIDERS } from "./shared/providers.js";
     // While renaming the grip cannot be used, but it keeps its place so the
     // radio and the field do not move.
     const grip = renaming === profile.id ? h("span", { class: "drag-spacer", "aria-hidden": "true" }) : dragHandle(profile, name);
-    return h("div", { class: "profile", "data-default": isDefault, "data-id": profile.id }, grip, radio, text, actions);
+    return h("div", { class: "profile", "data-default": isDefault, "data-pending": pending, "data-id": profile.id }, grip, radio, text, actions);
   }
 
   function finishRename(id, value) {
@@ -1807,22 +1812,61 @@ import { PROVIDERS } from "./shared/providers.js";
     // The new model becomes the default, so its connection fields show below
     // the list. A provider that still needs its key waits for it (autoSave).
     addOpen = false;
-    chooseDefault(profile.id);
-    if (typedKey && $(`${provider}-apiKey`)) $(`${provider}-apiKey`).value = typedKey;
     // Said once the save lands (settleAdd), not before: the browser may
     // still be asking whether the extension may reach the provider.
     pendingAdd = { id: profile.id, name: profileName(profile) };
+    chooseDefault(profile.id);
+    if (typedKey && $(`${provider}-apiKey`)) $(`${provider}-apiKey`).value = typedKey;
     profilesNote("", `Adding ${pendingAdd.name}...`);
     if ($("add-toggle")) $("add-toggle").focus();
   }
 
   // A model added in the list but not saved yet: { id, name } or null.
   let pendingAdd = null;
+  // The id of that model while the browser has not allowed its server.
+  let waitingAccess = null;
+
+  // While the browser asks for access to a model being added, the session
+  // remembers it: the prompt can outlive a reload or a closed tab, and an
+  // Allow pressed then saves nothing, since the model was only on that page.
+  // The next Settings page says so (dropAbandonedAdd).
+  const ASKING_KEY = "settingsAddAsking";
+  const session = () => (api.storage && api.storage.session) || null;
+  function rememberAsking(name, pattern) {
+    if (session()) Promise.resolve(session().set({ [ASKING_KEY]: { name, pattern } })).catch(() => {});
+  }
+  function forgetAsking() {
+    if (session()) Promise.resolve(session().remove(ASKING_KEY)).catch(() => {});
+  }
+  async function dropAbandonedAdd() {
+    if (!session()) return;
+    let asked = null;
+    try {
+      asked = (await session().get(ASKING_KEY))[ASKING_KEY] || null;
+    } catch {
+      return;
+    }
+    if (!asked || typeof asked.name !== "string" || typeof asked.pattern !== "string") return;
+    forgetAsking();
+    if (pendingAdd) return;
+    const host = asked.pattern.replace(/\/\*$/, "");
+    profilesNote("error", `${asked.name} was not added: the page closed while the browser was asking for access to ${host}. Add it again.`);
+    // The old prompt may still be open; an Allow there helps the next try.
+    if (api.permissions && api.permissions.onAdded) {
+      const allowed = (granted) => {
+        if (!(granted.origins || []).includes(asked.pattern)) return;
+        api.permissions.onAdded.removeListener(allowed);
+        if ($("profiles-note").textContent.startsWith(`${asked.name} was not added`)) profilesNote("", `Access to ${host} is allowed now. Add ${asked.name} again to save it.`);
+      };
+      api.permissions.onAdded.addListener(allowed);
+    }
+  }
 
   // After a save: the added model is in (say so), or nothing was pending.
   function settleAdd() {
     const added = pendingAdd && draftProfiles.some((p) => p.id === pendingAdd.id) ? pendingAdd : null;
     pendingAdd = null;
+    waitingAccess = null;
     profilesNote(added ? "ok" : null, added ? `Added ${added.name}.` : "");
   }
 
@@ -2178,7 +2222,11 @@ import { PROVIDERS } from "./shared/providers.js";
       const name = pendingAdd.name;
       new Promise((resolve) => resolve(api.permissions.contains({ origins: [pattern] }))).then(
         (has) => {
-          if (asking && !has && pendingAdd && pendingAdd.name === name) profilesNote("", `Adding ${name}... Allow ${pattern.replace(/\/\*$/, "")} in the browser's prompt to save it.`);
+          if (!(asking && !has && pendingAdd && pendingAdd.name === name)) return;
+          profilesNote("", `Adding ${name}... Allow ${pattern.replace(/\/\*$/, "")} in the browser's prompt to save it.`);
+          rememberAsking(name, pattern);
+          waitingAccess = pendingAdd.id;
+          renderProfiles();
         },
         () => {}
       );
@@ -2188,6 +2236,11 @@ import { PROVIDERS } from "./shared/providers.js";
       const patch = extensionPatch(plan);
       const granted = await allowed;
       asking = false;
+      forgetAsking();
+      if (granted && waitingAccess) {
+        waitingAccess = null;
+        renderProfiles();
+      }
       if (!granted) {
         showNotAllowed(pattern);
         addNotSaved();
@@ -2466,6 +2519,7 @@ import { PROVIDERS } from "./shared/providers.js";
     await loadAll();
     // The helper's state, once the page knows whether the relay answers.
     refreshHelper();
+    dropAbandonedAdd();
     renderPrompts();
     await reconcileHelperPrompts();
   }

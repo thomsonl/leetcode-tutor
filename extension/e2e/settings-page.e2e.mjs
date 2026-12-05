@@ -969,7 +969,20 @@ await scenario('an API model added while the browser still asks for access says 
   await page.waitFor(`document.getElementById('profiles-note').textContent === "Adding Grok 4.7... Allow https://api.x.ai in the browser's prompt to save it."`, { what: 'the wait for the prompt' });
   await new Promise((r) => setTimeout(r, 1000));
   assert.doesNotMatch(await text(page, '#profiles-note'), /^Added/);
+  // The row waits too: not the saved default, and not choosable yet.
+  const row = await page.eval(`(() => { const r = document.querySelector('#profiles .profile'); const radio = r.querySelector('input[type=radio]'); return { pending: r.hasAttribute('data-pending'), isDefault: r.hasAttribute('data-default'), checked: radio.checked, disabled: radio.disabled, meta: r.querySelector('.profile-meta').textContent }; })()`);
+  assert.deepEqual({ ...row, meta: undefined }, { pending: true, isDefault: false, checked: false, disabled: true, meta: undefined }, JSON.stringify(row));
+  assert.match(row.meta, /Not saved yet$/);
   await page.screenshot(path.join(shots, 'add-pending.png'), { width: 1100, height: 700 });
+  // The prompt outlives a reload, and an Allow then would save nothing: the
+  // page that comes back says the model was not added.
+  await page.waitFor(`chrome.storage.session.get('settingsAddAsking').then((r) => Boolean(r.settingsAddAsking))`, { what: 'the session to remember the question' });
+  await page.send('Page.reload');
+  await page.waitFor(`document.readyState === 'complete' && /^Grok 4\.7 was not added/.test(document.getElementById('profiles-note').textContent)`, { what: 'the note about the lost add', timeout: 10000 });
+  assert.equal(await text(page, '#profiles-note'), 'Grok 4.7 was not added: the page closed while the browser was asking for access to https://api.x.ai. Add it again.');
+  assert.equal(await page.eval(`document.querySelectorAll('#profiles .profile').length`), 0);
+  assert.equal(await page.eval(`chrome.storage.session.get('settingsAddAsking').then((r) => r.settingsAddAsking === undefined)`), true, 'said once');
+  await page.screenshot(path.join(shots, 'add-lost.png'), { width: 1100, height: 700 });
 });
 
 await scenario('an added API model says Added once its save lands, and that it is not saved when the browser refuses access', null, async (page) => {
