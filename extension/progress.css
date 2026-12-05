@@ -334,7 +334,7 @@ html.drawer-open { overflow: hidden; scrollbar-gutter: auto; }
 .title-option[aria-selected="true"][data-active] { background: color-mix(in srgb, var(--node-a) 24%, transparent); }
 .total-box { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 16px; flex: none; }
 .total-box .total { margin: 0; }
-.sync-btn { height: 28px; padding: 0 12px; font-size: 13px; }
+.sync-btn { flex: none; height: 28px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 .sync-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .btn.sync-btn[data-result="ok"], .btn.sync-btn[data-result="ok"]:hover:not(:disabled) { background: var(--green); border-color: transparent; color: #fff; }
 .btn.sync-btn[data-result="fail"], .btn.sync-btn[data-result="fail"]:hover:not(:disabled) { background: var(--red); border-color: transparent; color: #fff; }
@@ -342,6 +342,7 @@ html.drawer-open { overflow: hidden; scrollbar-gutter: auto; }
 .btn.sync-btn[data-login="out"], .btn.sync-btn[data-login="out"]:disabled { background: var(--red); border-color: transparent; color: #fff; opacity: 1; cursor: not-allowed; }
 .sync-group { display: flex; align-items: center; gap: 10px; }
 .sync-last { color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.sync-last[data-result="fail"] { color: var(--red); white-space: normal; max-width: 170px; text-wrap: balance; }
 @media (max-width: 760px) {
   .total-box { justify-content: flex-start; margin: 4px 0 8px; }
 }

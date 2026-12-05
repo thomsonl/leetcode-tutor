@@ -58,7 +58,7 @@ try {
     const [r, g, b] = (bg.match(/[\d.]+/g) || []).map(Number);
     return name === 'green' ? g > r + 40 && g > b + 40 : r > g + 80 && r > b + 80;
   };
-  const buttonState = () => options.eval(`(() => { const b = document.getElementById('sync-btn'); return { result: b.dataset.result || '', bg: getComputedStyle(b).backgroundColor, visibleNote: document.getElementById('sync-status').getBoundingClientRect().height > 1 }; })()`);
+  const buttonState = () => options.eval(`(() => { const b = document.getElementById('sync-btn'); return { result: b.dataset.result || '', bg: getComputedStyle(b).backgroundColor, visibleNote: document.getElementById('sync-status').getBoundingClientRect().height > 1, beside: document.getElementById('sync-last').textContent, besideRed: document.getElementById('sync-last').dataset.result === 'fail' }; })()`);
 
   await scenario('the tabs read Problem Sets, Companies, Settings, Changelog', async () => {
     const tabs = await options.eval(`[...document.querySelectorAll('.tab')].map((t) => t.textContent).join()`);
@@ -69,7 +69,8 @@ try {
     const text = await sync();
     check(/Open any LeetCode problem page/.test(text), text);
     const state = await buttonState();
-    check(state.result === 'fail' && isColour(state.bg, 'red') && !state.visibleNote, `red button, no visible text: ${JSON.stringify(state)}`);
+    check(state.result === 'fail' && isColour(state.bg, 'red'), `red button: ${JSON.stringify(state)}`);
+    check(/Open any LeetCode problem page/.test(state.beside) && state.besideRed, `the reason shows beside the button: ${JSON.stringify(state)}`);
     check(!(await stored()).solvedProblems, 'nothing is stored');
   });
 
@@ -133,7 +134,7 @@ try {
     const text = await sync();
     check(/Added 1 problem from LeetCode \(131 solved there\)/.test(text), text);
     const state = await buttonState();
-    check(state.result === 'ok' && isColour(state.bg, 'green') && !state.visibleNote, `green button, no visible text: ${JSON.stringify(state)}`);
+    check(state.result === 'ok' && isColour(state.bg, 'green') && !state.visibleNote && /^Last synced/.test(state.beside), `green button, no visible text: ${JSON.stringify(state)}`);
     await new Promise((r) => setTimeout(r, 7000));
     check((await buttonState()).result === '', 'the colour goes back after a few seconds');
     const s = (await stored()).solvedProblems;

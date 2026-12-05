@@ -982,10 +982,13 @@ function syncText(answer) {
 // The sync button and its result live in the summary, which is redrawn
 // often, so what they show is kept here. The result is the button's colour
 // (green: it worked, red: it did not) for a few seconds; the words go to the
-// button's tip and to a screen reader's status line.
+// button's tip and to a screen reader's status line. Why a sync failed is
+// also shown beside the button, in place of "Last synced", until the next
+// sync starts.
 let syncing = false;
 let syncNote = '';
 let syncResult = '';
+let syncError = '';
 let syncTimer = 0;
 
 // Whether LeetCode is signed in, as a problem tab last reported it:
@@ -1029,9 +1032,12 @@ function paintSync() {
   }
   if (status) status.textContent = out ? SIGNED_OUT_LABEL : syncNote;
   if (last) {
-    last.textContent = lastSyncedText(syncedAt);
+    const error = syncError && !out ? syncError : '';
+    last.textContent = error || lastSyncedText(syncedAt);
+    if (error) last.dataset.result = 'fail';
+    else delete last.dataset.result;
     const when = Date.parse(syncedAt);
-    if (Number.isNaN(when)) last.removeAttribute('title');
+    if (error || Number.isNaN(when)) last.removeAttribute('title');
     else last.title = new Date(when).toLocaleString();
   }
 }
@@ -1053,6 +1059,7 @@ async function syncFromLeetCode() {
   if (syncing) return;
   syncing = true;
   syncResult = '';
+  syncError = '';
   syncNote = 'Syncing...';
   clearTimeout(syncTimer);
   paintSync();
@@ -1065,6 +1072,7 @@ async function syncFromLeetCode() {
   syncing = false;
   syncNote = syncText(answer);
   syncResult = answer && answer.ok === true ? 'ok' : 'fail';
+  syncError = syncResult === 'fail' ? syncNote : '';
   if (answer && answer.ok === true) loginState = 'signed-in';
   else if (answer && answer.reason === 'signed-out') loginState = 'signed-out';
   paintSync();
