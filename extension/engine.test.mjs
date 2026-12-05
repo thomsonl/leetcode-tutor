@@ -861,5 +861,27 @@ test('the worker builds no API backend on Firefox until the key consent is grant
     await settle(service);
     assert.equal(backends.built.length, consent ? 1 : 0, consent ? 'built with consent' : 'nothing built without it');
   }
-  assert.ok(asked.every((r) => r.data_collection && r.data_collection[0] === 'authenticationInfo'));
+  assert.ok(asked.filter((r) => r.data_collection).every((r) => r.data_collection[0] === 'authenticationInfo'));
+});
+
+test('a Firefox key saved before the consent existed is held back with a message that says only the consent is missing', async () => {
+  const stored = { [SETTINGS_KEY]: { provider: 'anthropic', runtimes: { anthropic: 'extension' }, providers: { anthropic: {} } }, [SECRETS_KEY]: { anthropic: 'sk-ant-hidden-key-123' } };
+  const backends = recordingBackends();
+  const service = createTutorService({
+    storage: memoryStorage(stored),
+    // The host was allowed before 1.5.0; the consent never was.
+    permissions: { contains: async (request) => !request.data_collection },
+    dataConsent: true,
+    extensionOrigin: ORIGIN,
+    buildBackendImpl: backends.impl,
+  });
+  await service.ready;
+  const port = fakePort();
+  service.connectPort(port);
+  port.send({ type: 'subscribe', after: 0 });
+  port.send({ type: 'message', id: 1, text: 'hi', problemSlug: 'two-sum' });
+  await settle(service);
+  assert.equal(backends.built.length, 0, 'the key is not sent without the consent');
+  const end = port.events().find((e) => e.type === 'turn-end');
+  assert.match(end.error, /^Firefox now asks before the extension sends your API key to https:\/\/api\.anthropic\.com.*press Test connection to allow it\.$/);
 });

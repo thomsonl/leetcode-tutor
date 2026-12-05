@@ -118,17 +118,29 @@ export function createTutorService({
     onRuntime(runtimeFor(settings), Boolean(settings.provider));
   })();
 
+  // On Firefox an API key goes out only with the student's consent too, so a
+  // key saved before 1.5.0 (host allowed, no consent yet) is not used until
+  // it is given; `consentOnly` says that is all that is missing.
   async function permissionFor(current) {
     const pattern = originPatternFor(serverUrlFor(current));
     if (!pattern) return { pattern: null, granted: true };
     try {
-      return { pattern, granted: Boolean(await permissions.contains(accessRequest(pattern, current.provider, dataConsent))) };
+      const request = accessRequest(pattern, current.provider, dataConsent);
+      if (await permissions.contains(request)) return { pattern, granted: true };
+      const consentOnly = Boolean(request.data_collection) && Boolean(await permissions.contains({ origins: [pattern] }));
+      return { pattern, granted: false, consentOnly };
     } catch {
       return { pattern, granted: false };
     }
   }
 
-  function permissionMessage(current) {
+  function permissionMessage(current, permission) {
+    if (permission && permission.consentOnly) {
+      return (
+        `Firefox now asks before the extension sends your API key to ${serverUrlFor(current)}. ` +
+        'Open Settings and press Test connection to allow it.'
+      );
+    }
     return (
       `The extension isn't allowed to reach ${serverUrlFor(current)} yet. ` +
       'Open Settings and choose the model again (or press Test connection) to allow it.'
@@ -178,7 +190,7 @@ export function createTutorService({
     const permission = await permissionFor(current);
     if (!permission.granted) {
       configuredKey = null;
-      return configure({ backend: null, error: permissionMessage(current) });
+      return configure({ backend: null, error: permissionMessage(current, permission) });
     }
     const key = backendKey(current, keys);
     const explain = makeExplainer(current, keys);
@@ -303,7 +315,7 @@ export function createTutorService({
         const problem = profileProblem(next.settings, next.secrets);
         if (problem) return { ok: false, code: 'unavailable', message: `${problem}. Open Manage models to finish setting it up.` };
         const permission = await permissionFor(next.settings);
-        if (!permission.granted) return { ok: false, code: 'unavailable', message: permissionMessage(next.settings) };
+        if (!permission.granted) return { ok: false, code: 'unavailable', message: permissionMessage(next.settings, permission) };
         try {
           buildBackend(next.settings, next.secrets, { probe: async () => null });
         } catch (err) {
@@ -450,7 +462,7 @@ export function createTutorService({
     if (problem) return { ok: false, message: problem };
     if (runtimeFor(draft.settings) !== 'extension') return { ok: false, message: 'This provider is tested through the helper app.' };
     const permission = await permissionFor(draft.settings);
-    if (!permission.granted) return { ok: false, message: permissionMessage(draft.settings), permission };
+    if (!permission.granted) return { ok: false, message: permissionMessage(draft.settings, permission), permission };
     const started = Date.now();
     try {
       const backend = buildBackendImpl(draft.settings, draft.secrets);
@@ -475,7 +487,7 @@ export function createTutorService({
     }
     const key = draft.secrets[id];
     const permission = await permissionFor(draft.settings);
-    if (!permission.granted) return { models: [], message: permissionMessage(draft.settings), permission };
+    if (!permission.granted) return { models: [], message: permissionMessage(draft.settings, permission), permission };
     const signal = AbortSignal.timeout(MODELS_TIMEOUT_MS);
     try {
       let names = [];

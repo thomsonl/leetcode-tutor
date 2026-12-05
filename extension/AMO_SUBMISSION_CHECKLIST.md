@@ -82,6 +82,8 @@ Decided for 1.5.0 (Mozilla counts anything handled outside the add-on as transmi
   Firefox asks for it at run time in the same prompt as the host permission: when an API key provider is saved, tested or its models listed (`accessRequest` in `shared/extension-settings.js`), and on Connect GitHub (`github-settings.js`).
   The worker sends neither without it (`permissions.contains` with `data_collection` in `shared/tutor-service.js` and the GitHub `hasAccess` in `background.js`).
   A local model with no key, and the Claude or ChatGPT subscriptions (the helper's own sign-in, never sent by the add-on), need no consent.
+  An API key saved before 1.5.0 (host allowed, consent never asked) is held back on purpose rather than sent without consent; the panel says "Firefox now asks before the extension sends your API key..." and Test connection in Settings asks for it.
+  Nothing was on AMO before 1.5.0, so only a hand-loaded install can meet this.
 - Not declared: the GitHub login name and avatar are shown on the Settings page only, never sent anywhere, so they are not transmission.
   The avatar image is loaded from GitHub's avatar server, the same as any GitHub page.
 
