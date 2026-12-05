@@ -66,7 +66,6 @@ export function visibleCompanies(allCompanies, query) {
 
 const LEVEL_RANK = { E: 0, M: 1, H: 2 };
 export const LEVEL_NAME = { E: 'Easy', M: 'Medium', H: 'Hard' };
-export const LEVEL_SHORT = { E: 'Easy', M: 'Med.', H: 'Hard' };
 
 // Sorts problems by `key` ('frequency' or 'difficulty') in `dir` ('desc' or
 // 'asc'). A tie falls to the other key in its natural order (most asked
@@ -214,7 +213,7 @@ function drawGrid(box) {
   for (const c of list) {
     const name = displayName(c);
     const tile = companyTile(c.slug, name);
-    const button = h('button', { type: 'button', class: 'company', 'data-slug': c.slug, 'aria-label': `${name}, ${c.count} problems` }, tile, h('span', { class: 'company-name', text: name }));
+    const button = h('button', { type: 'button', class: 'company', 'data-slug': c.slug, 'aria-label': `${name}, ${c.count.toLocaleString()} problems` }, tile, h('span', { class: 'company-name', text: name, title: name }));
     button.addEventListener('click', () => openCompany(c.slug));
     const item = h('div', { role: 'listitem' }, button);
     items.push(item);
@@ -274,7 +273,7 @@ function listView() {
     { class: 'company-head' },
     back,
     companyTile(company.data.slug, name, 'small'),
-    h('div', {}, h('h2', { class: 'company-title', text: name }), h('p', { class: 'help', text: `${timeframe.length} ${timeframe.length === 1 ? 'problem' : 'problems'}` }))
+    h('div', {}, h('h2', { class: 'company-title', text: name }), h('p', { class: 'help', text: `${timeframe.length.toLocaleString()} ${timeframe.length === 1 ? 'problem' : 'problems'}` }))
   );
   const sortBar = h('div', { class: 'sort-bar', role: 'group', 'aria-label': 'Sort problems' });
   for (const [key, label] of [['frequency', 'Frequency'], ['difficulty', 'Difficulty']]) {
@@ -302,7 +301,7 @@ function problemRow(p) {
   const link = h('a', { class: 'problem-link', href: `https://leetcode.com/problems/${p.slug}/`, target: '_blank', rel: 'noopener noreferrer' },
     h('span', { class: 'problem-check', 'aria-hidden': 'true', text: done ? '✓' : '' }),
     h('span', { class: 'problem-title', text: `${p.id}. ${p.title}` }),
-    h('span', { class: 'problem-level', 'data-level': LEVEL_NAME[p.difficulty], text: LEVEL_SHORT[p.difficulty] }),
+    h('span', { class: 'problem-level', 'data-level': LEVEL_NAME[p.difficulty], text: LEVEL_NAME[p.difficulty] }),
     ticks
   );
   link.setAttribute('aria-label', `${p.id}. ${p.title}, ${LEVEL_NAME[p.difficulty]}${done ? ', solved' : ''}`);

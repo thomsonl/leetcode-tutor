@@ -88,6 +88,7 @@ try {
     check(names === 'Google|Meta|Amazon|Goldman Sachs', `the first view lists only companies with a logo, not Zebra: ${names}`);
     check(await page.eval(`[...document.querySelectorAll('.company-tile img')].every((i) => i.src.startsWith('chrome-extension://') && i.naturalWidth > 0)`), 'logos are extension files and they load');
     check(await page.eval(`document.querySelector('.company[data-slug="google"] .company-tile img') !== null`), 'Google has its logo');
+    check(await page.eval(`[...document.querySelectorAll('.company-name')].every((n) => n.title === n.textContent)`), 'a name cut short can be read in full on hover');
     await page.screenshot(path.join(shots, 'companies-grid.png'), { width: 1100, height: 700 });
     await page.type('#company-search', 'zeb');
     await page.waitFor(`document.querySelectorAll('.company').length === 1`, { what: 'one search result' });
@@ -109,6 +110,8 @@ try {
     check(!text.includes('%'), 'no percent signs');
     const marks = await page.eval(`[...document.querySelectorAll('.problem-link')].map((a) => a.querySelector('.problem-check').textContent)`);
     check(marks.join('|') === '✓|✓||||', marks.join('|'));
+    const levels = await page.eval(`[...document.querySelectorAll('.problem-level')].map((n) => n.textContent + ':' + (n.scrollWidth <= n.clientWidth)).join('|')`);
+    check(levels === 'Easy:true|Medium:true|Medium:true|Hard:true|Easy:true|Easy:true', `difficulty in full words, as on Problem Sets, and not cut: ${levels}`);
     const href = await page.eval(`document.querySelector('.problem-link').href`);
     check(href === 'https://leetcode.com/problems/two-sum/', href);
     await page.screenshot(path.join(shots, 'companies-list.png'), { width: 1100, height: 700 });

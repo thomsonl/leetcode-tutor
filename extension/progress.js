@@ -290,7 +290,7 @@ const isGraph = () => ROADMAP.kind === 'graph';
 // What the list calls one of its groups: topic, category, week or section.
 const noun = () => (bySubject() ? 'subject' : ROADMAP.groupNoun || 'group');
 const nouns = (word) => (word.endsWith('y') ? `${word.slice(0, -1)}ies` : `${word}s`);
-const plural = (n, word) => `${n} ${n === 1 ? word : nouns(word)}`;
+const plural = (n, word) => `${n.toLocaleString()} ${n === 1 ? word : nouns(word)}`;
 
 function build() {
   built = true;
@@ -464,7 +464,7 @@ function renderSummary() {
               h('button', { type: 'button', class: 'btn sync-btn', id: 'sync-btn', onclick: () => syncFromLeetCode() }, 'Sync from LeetCode'),
               h('span', { class: 'sync-last', id: 'sync-last' })
             ),
-        h('p', { class: 'total' }, h('span', { class: 'total-done', text: String(all.solved) }), h('span', { class: 'total-of', text: ` / ${all.total} solved` })),
+        h('p', { class: 'total' }, h('span', { class: 'total-done', text: all.solved.toLocaleString() }), h('span', { class: 'total-of', text: ` / ${all.total.toLocaleString()} solved` })),
         EMBED ? null : h('p', { class: 'sync-status', id: 'sync-status', role: 'status', 'aria-live': 'polite' })
       )
     ),
@@ -984,7 +984,7 @@ function syncText(answer) {
   if (!answer || typeof answer !== 'object') return 'Could not sync. Reload this page and try again.';
   if (answer.ok) {
     if (!answer.added) return `Up to date: ${plural(answer.total, 'problem')} solved on LeetCode.`;
-    return `Added ${plural(answer.added, 'problem')} from LeetCode (${answer.total} solved there).`;
+    return `Added ${plural(answer.added, 'problem')} from LeetCode (${answer.total.toLocaleString()} solved there).`;
   }
   if (answer.reason === 'no-tab') return 'Open any LeetCode problem page, then sync again.';
   if (answer.reason === 'signed-out') return 'Sign in to LeetCode in that tab, then sync again.';
