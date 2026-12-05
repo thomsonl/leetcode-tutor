@@ -21,8 +21,6 @@
 
 // Where the daily snapshot is served (a branch of the project's public repo).
 export const COMPANY_DATA_BASE = 'https://raw.githubusercontent.com/thomsonl/leetcode-tutor/company-data';
-// The address the browser is asked to allow (an optional host permission).
-export const COMPANY_DATA_ORIGIN = 'https://raw.githubusercontent.com/thomsonl/leetcode-tutor/company-data/*';
 export const SCHEMA = 1;
 export const CACHE_KEY = 'companyDataCache';
 export const DAY_MS = 24 * 60 * 60 * 1000;

@@ -7,10 +7,10 @@
 //
 // It talks back to content.js over CustomEvents on `document` - both worlds
 // share the same DOM, so this works without postMessage and without relying
-// on MV3's declarative `"world": "MAIN"` content-script support, which
-// Firefox (this extension's minimum: Firefox 109, see manifest.json's
-// `browser_specific_settings.gecko.strict_min_version`) didn't reliably have
-// at that version - Firefox only gained it in 128. Using the same
+// on MV3's declarative `"world": "MAIN"` content-script support. This path
+// was chosen when the extension still ran on Firefox versions without it
+// (Firefox gained it in 128; the minimum is now 142, see manifest.json's
+// `browser_specific_settings.gecko.strict_min_version`). Using the same
 // script-tag-injection path on both browsers avoids a Chrome/Firefox fork
 // here entirely.
 (() => {

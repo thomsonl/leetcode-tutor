@@ -285,19 +285,6 @@ export function createTutorEngine({ hub, log = () => {} }) {
       });
     },
 
-    // The model switcher's entry point: swaps to `backend` (a profile's
-    // backend, built by the caller) between turns, keeping the chat history,
-    // the pinned statement and the code the tutor has seen. Resolves once the
-    // swap has happened, after any turn already queued.
-    swapBackend({ backend: nextBackend, key = null, label: nextLabel = null, config = null }) {
-      if (!nextBackend) return Promise.reject(new Error('swapBackend needs a backend'));
-      return queueTurn(async () => {
-        if (nextLabel) label = nextLabel;
-        installBackend(nextBackend, key);
-        if (config) hub.setConfig(config);
-      });
-    },
-
     // A Run or Submit from content.js. Returns false (and does nothing) for
     // something that is not a capture.
     handleCapture(raw) {

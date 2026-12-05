@@ -8,7 +8,7 @@
 // Two stored records, so a key can never ride along with anything else:
 //   settings: { version, provider, runtimes, providers, options, profiles,
 //               activeProfile }, no secrets
-//   secrets:  { local, anthropic, openai }, the API keys
+//   secrets:  { local, anthropic, openai, gemini, grok }, the API keys
 // publicView() is all the options page is ever given: `hasKey`, never a key.
 //
 // `profiles` are the saved models the Tutor panel's switcher lists (see
