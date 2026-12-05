@@ -591,15 +591,17 @@ if (api.permissions.onRemoved) {
 // extension page is open (shared/extension-update.js).
 async function extensionInUse() {
   if (panelPorts.size > 0) return true;
+  // A browser that cannot list the extension's pages (Chrome before 116;
+  // Firefox has it from 127, below this extension's minimum) is taken to
+  // have one open: an update then waits for the browser's own restart rather
+  // than reloading under a Settings page with unsaved changes.
+  if (typeof api.runtime.getContexts !== "function") return true;
   try {
-    if (typeof api.runtime.getContexts === "function") {
-      const pages = await api.runtime.getContexts({ contextTypes: ["TAB", "POPUP", "SIDE_PANEL"] });
-      return pages.length > 0;
-    }
+    const pages = await api.runtime.getContexts({ contextTypes: ["TAB", "POPUP", "SIDE_PANEL"] });
+    return pages.length > 0;
   } catch {
     return true;
   }
-  return false;
 }
 const extensionUpdater = createExtensionUpdater({
   runtime: api.runtime,
