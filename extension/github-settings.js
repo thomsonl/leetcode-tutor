@@ -1,4 +1,4 @@
-// MyLeet - the Settings tab's GitHub card (a classic script, loaded alongside the settings.js module).
+// MyLeet - the Settings tab's GitHub card (a module, loaded after settings.js).
 //
 // Connect signs in with GitHub's device flow: the worker asks GitHub for a
 // short code, this card shows it, the student enters it on github.com, and
@@ -18,7 +18,9 @@
 //
 // All text is inserted with textContent / createElement, never innerHTML.
 
-(() => {
+import { KEY_DATA_COLLECTION, usesDataConsent } from "./shared/extension-settings.js";
+
+function startGitHubCard() {
   const api = typeof browser !== "undefined" ? browser : chrome;
   const $ = (id) => document.getElementById(id);
   const body = $("github-body");
@@ -571,7 +573,7 @@
     // Asked first, while the click still counts as the student's own action.
     // On Firefox, consent to send the GitHub sign-in to GitHub
     // ("authenticationInfo", optional in the manifest) is asked in the same prompt.
-    const consent = api.runtime.getURL("").startsWith("moz-extension:") ? { data_collection: ["authenticationInfo"] } : {};
+    const consent = usesDataConsent(api.runtime) ? { data_collection: KEY_DATA_COLLECTION } : {};
     const asked = api.permissions.request({ origins: state.origins, ...consent });
     Promise.resolve(asked)
       .then(async (granted) => {
@@ -644,4 +646,6 @@
   });
 
   refresh({ settle: true });
-})();
+}
+
+startGitHubCard();
