@@ -79,6 +79,10 @@ const API = 'https://api.github.com';
 const STORE_URL = 'https://chromewebstore.google.com/detail/klolbndoiokcflamiielknjgoojjkbdc';
 
 const MAX_CODE = 200_000;
+// How long one GitHub request (answer and body) may take. Its answers are
+// small, so a request still going after this is stuck, and everything queued
+// behind it (the next commit, a Settings refresh) would wait forever.
+export const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_QUEUE = 50;
 const MAX_SUBS = 50;
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
@@ -337,6 +341,7 @@ export function createGitHubSync({
   clientId = GITHUB_CLIENT_ID,
   now = () => new Date(),
   log = () => {},
+  timeoutMs = REQUEST_TIMEOUT_MS,
 }) {
   let chain = Promise.resolve();
   const queued = (fn) => {
@@ -364,13 +369,32 @@ export function createGitHubSync({
     await storage.set({ [GITHUB_SYNC_KEY]: { ...sync, ...patch } });
   };
 
+  // Every request to GitHub goes through here. `cache: 'no-store'`: the API
+  // answers with `cache-control: max-age=60`, so the browser's HTTP cache
+  // would hand a second commit inside a minute the old branch head, and
+  // GitHub refuses that commit ("Update is not a fast forward"). Resolves to
+  // { response, data } (the JSON body, or null), within `timeoutMs`.
+  async function request(url, init, { readBody = () => true } = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, { ...init, cache: 'no-store', signal: controller.signal });
+      const data = !readBody(response.status) ? null : response.status === 204 ? {} : await response.json().catch(() => null);
+      return { response, data };
+    } catch (err) {
+      if (err instanceof GitHubError) throw err;
+      throw new GitHubError(controller.signal.aborted ? 'GitHub did not answer in time.' : 'Could not reach GitHub.', 0);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function oauth(path, params) {
-    const response = await fetch(`https://github.com/login/${path}`, {
+    const { response, data: body } = await request(`https://github.com/login/${path}`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
     });
-    const body = await response.json().catch(() => null);
     if (!response.ok || !body) throw new GitHubError(`GitHub answered ${response.status}`, response.status);
     return body;
   }
@@ -402,18 +426,18 @@ export function createGitHubSync({
   }
 
   async function gh(path, { method = 'GET', body, allow = [] } = {}) {
-    const response = await fetch(`${API}${path}`, {
+    const auth = `Bearer ${await token()}`;
+    const { response, data } = await request(`${API}${path}`, {
       method,
       headers: {
         Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${await token()}`,
+        Authorization: auth,
         'X-GitHub-Api-Version': '2022-11-28',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-    });
+    }, { readBody: (status) => !allow.includes(status) });
     if (allow.includes(response.status)) return { status: response.status, body: null };
-    const data = response.status === 204 ? {} : await response.json().catch(() => null);
     if (!response.ok) {
       const reason = data && typeof data.message === 'string' ? data.message : `status ${response.status}`;
       throw new GitHubError(`GitHub: ${reason}`, response.status);

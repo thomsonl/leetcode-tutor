@@ -48,10 +48,22 @@ function fakeGitHub({ empty = false, deviceAnswers = [], tokenExpiresIn, down = 
   const treeShaOf = (map = files) => `tree-${hash([...map.entries()].sort().join())}`;
   const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
   const info = () => ({ full_name: repo.name, id: repo.id, private: repo.private, default_branch: 'main', permissions: { push: true } });
+  // Like a browser's HTTP cache: GitHub's API answers GETs with
+  // `cache-control: max-age=60`, so a GET without `cache: 'no-store'` is
+  // answered from the cache for a minute.
+  const httpCache = new Map();
+  const commitParents = new Map();
   async function fetch(url, init = {}) {
     const method = init.method || 'GET';
+    if (method === 'GET' && init.cache !== 'no-store' && httpCache.has(url)) return httpCache.get(url);
+    const answer = await route(url, init);
+    if (method === 'GET' && new URL(url).host === 'api.github.com') httpCache.set(url, answer);
+    return answer;
+  }
+  async function route(url, init = {}) {
+    const method = init.method || 'GET';
     const body = init.body ? JSON.parse(init.body) : null;
-    requests.push({ url, method, body, auth: init.headers && init.headers.Authorization });
+    requests.push({ url, method, body, auth: init.headers && init.headers.Authorization, cache: init.cache });
     const u = new URL(url);
     if (u.host === 'github.com') {
       if (u.pathname === '/login/device/code') return json(200, { device_code: 'dev-1', user_code: 'WDJB-MJHT', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 5 });
@@ -103,8 +115,12 @@ function fakeGitHub({ empty = false, deviceAnswers = [], tokenExpiresIn, down = 
       trees.set(sha, next);
       return json(201, { sha });
     }
-    if (p === `${R}/git/commits` && method === 'POST') return json(201, { sha: `c${commits + 1}`, html_url: `https://github.com/${repo.name}/commit/c${commits + 1}`, tree: body.tree });
+    if (p === `${R}/git/commits` && method === 'POST') {
+      commitParents.set(`c${commits + 1}`, body.parents[0]);
+      return json(201, { sha: `c${commits + 1}`, html_url: `https://github.com/${repo.name}/commit/c${commits + 1}`, tree: body.tree });
+    }
     if (p === `${R}/git/refs/heads/main` && method === 'PATCH') {
+      if (commitParents.get(body.sha) !== `c${commits}`) return json(422, { message: 'Update is not a fast forward' });
       const next = [...trees.values()].at(-1);
       files.clear();
       for (const [k, v] of next) files.set(k, v);
@@ -367,6 +383,29 @@ test('an accepted submission is one commit with its files and the index; the sam
   assert.match(state.lastCommit.url, /^https:\/\/github\.com\/student\/leetcode\/commit\//);
   assert.equal(state.failed, null);
   assert.deepEqual(state.synced, { 'two-sum': '0001-two-sum' });
+});
+
+test('two commits inside a minute both land: every GitHub request bypasses the HTTP cache', async () => {
+  const hub = fakeGitHub();
+  const storage = memoryStorage(connected());
+  const sync = make(storage, hub);
+  const first = await sync.handleMessage({ type: 'lc-tutor:github-upload', submission: SUBMISSION }, tab('two-sum'));
+  assert.equal(first.ok, true);
+  // GitHub's max-age=60 would hand this commit the old branch head.
+  const second = await sync.handleMessage({ type: 'lc-tutor:github-upload', submission: ANAGRAM }, tab('valid-anagram'));
+  assert.equal(second.ok, true, second.error);
+  assert.ok(hub.files.has('0001-two-sum/solution.py') && hub.files.has('0242-valid-anagram/solution.py'));
+  assert.ok(hub.requests.length > 0 && hub.requests.every((r) => r.cache === 'no-store'), 'cache: no-store on every request, OAuth included');
+});
+
+test('a GitHub request that never answers is stopped and the commit is queued with the reason', async () => {
+  const storage = memoryStorage(connected());
+  const hang = (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+  const sync = createGitHubSync({ storage, fetch: hang, clientId: 'x', timeoutMs: 20 });
+  const answer = await sync.handleMessage({ type: 'lc-tutor:github-upload', submission: SUBMISSION }, tab('two-sum'));
+  assert.equal(answer.ok, false);
+  assert.equal(answer.error, 'GitHub did not answer in time.');
+  assert.equal(storage.data[GITHUB_QUEUE_KEY].length, 1);
 });
 
 test('a rename on GitHub is followed by the repo id', async () => {
