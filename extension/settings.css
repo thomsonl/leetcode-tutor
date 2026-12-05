@@ -165,6 +165,8 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 .toggle.number { grid-template-columns: 1fr 96px; align-items: center; }
 .toggle.number .hint { grid-column: 1; }
 .toggle.number input { grid-row: span 2; margin: 0; }
+/* With no note under the label, the box has one row to centre on, not an empty second one. */
+.toggle.number:not(:has(.hint)) input { grid-row: auto; }
 
 .btn { height: 32px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 6px; background: transparent; color: var(--text); font: 500 14px/20px inherit; font-family: inherit; cursor: pointer; }
 .btn:hover:not(:disabled) { background: var(--fill); }
@@ -202,6 +204,7 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 
 /* The Prompts card: two toggle tabs choose which prompt the editor shows,
    the chosen one filled, like the Tutor panel's own mode switch. */
+#prompts-body { margin-top: 16px; }
 .prompt-tabs { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; }
 .prompt-thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 6px) / 2); border-radius: 6px; background: var(--fill); transform: translateX(calc(var(--i, 0) * (100% + 2px))); transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
 .prompt-tab { position: relative; z-index: 1; height: 28px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 500 14px/20px inherit; font-family: inherit; cursor: pointer; transition: color 0.5s ease; }
@@ -261,7 +264,7 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 
 /* Models in the Tutor tab (profiles): one row each, the default chosen with
    a radio, rename, move and remove at the end of the row. */
-.profiles { display: grid; gap: 8px; }
+.profiles { display: grid; gap: 8px; margin-top: 12px; }
 .profiles:empty { display: none; }
 .profile { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .profile[data-default] { border-color: var(--line-strong); background: var(--fill); }

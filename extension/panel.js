@@ -1416,7 +1416,7 @@
     .diff[data-level="Medium"] { color: var(--medium); }
     .diff[data-level="Hard"] { color: var(--red); }
     /* The GitHub line: how saving this solution to the student's repo went. */
-    .solved-github { display: flex; align-items: center; gap: 6px; margin-left: 24px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+    .solved-github { display: flex; align-items: center; gap: 6px; margin: 0 0 0 24px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--muted); }
     .solved-github[hidden] { display: none; }
     .solved-github svg { flex: none; }
     .solved-github[data-state="failed"] .solved-github-text { color: var(--red); }

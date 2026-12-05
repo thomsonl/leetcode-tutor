@@ -216,6 +216,9 @@ try {
       ['Valid Anagram', 'https://leetcode.com/problems/valid-anagram/', ''],
     ]), `links: ${JSON.stringify(m.links)}`);
     check(m.more === 'See your progress', `progress button: ${m.more}`);
+    // The GitHub line is a <p>: only the card's own 10px gap may sit around it, not a paragraph's margins.
+    const margin = await page.eval(`(() => { const p = document.createElement('p'); p.className = 'solved-github'; p.textContent = 'Saved to GitHub'; window.__qa('.feed .solved')[0].append(p); const cs = getComputedStyle(p); const out = [cs.marginTop, cs.marginBottom, cs.marginLeft].join(' '); p.remove(); return out; })()`);
+    check(margin === '0px 0px 24px', `GitHub line margins: ${margin}`);
     await page.eval(`window.__q('.scroll').scrollTop = 1e6`);
     await page.screenshot(path.join(shots, 'card-dark.png'), { width: 1100, height: 760 });
   });
