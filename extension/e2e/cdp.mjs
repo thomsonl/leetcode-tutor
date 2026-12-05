@@ -23,6 +23,53 @@ export function findChromium() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The browser runs as the leader of its own process group (spawned detached),
+// so a signal to the group reaches every process it started.
+function killGroup(child, signal) {
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    try {
+      child.kill(signal);
+    } catch {
+      // already gone
+    }
+  }
+}
+
+let signalsHooked = false;
+function stopOnSignals() {
+  if (signalsHooked) return;
+  signalsHooked = true;
+  // A script with its own handler for the signal (demo/live-window.mjs closes
+  // the browser gently) is left to it.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => {
+      if (process.listenerCount(signal) === 1) process.exit(128 + os.constants.signals[signal]);
+    });
+  }
+}
+
+// Resolves once no process of the browser's group is left (at most 10 s,
+// after which whatever is left gets SIGKILL and a last short wait).
+async function groupGone(child) {
+  const alive = () => {
+    try {
+      process.kill(-child.pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const deadline = Date.now() + 10000;
+  while (alive() && Date.now() < deadline) await sleep(50);
+  if (alive()) {
+    killGroup(child, 'SIGKILL');
+    const last = Date.now() + 2000;
+    while (alive() && Date.now() < last) await sleep(50);
+  }
+}
+
 class Page {
   constructor(ws) {
     this.ws = ws;
@@ -205,20 +252,19 @@ export async function launch({ extensionDir = null, port = null, env = {}, setup
       '--no-default-browser-check',
       'about:blank',
     ],
-    { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } }
+    // Its own process group, so close() can stop every child (renderers,
+    // the GPU and utility processes) and wait for them, not only the browser.
+    { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env }, detached: true }
   );
   let stderr = '';
   child.stderr.on('data', (c) => (stderr += c.toString()));
   // A script that throws must not leave a headless browser behind holding its
   // port and profile directory.
-  const reap = () => {
-    try {
-      child.kill('SIGKILL');
-    } catch {
-      // already gone
-    }
-  };
+  const reap = () => killGroup(child, 'SIGKILL');
   process.once('exit', reap);
+  // Its own group no longer gets the terminal's Ctrl+C, so pass it on (the
+  // exit handlers above then stop every browser still open).
+  stopOnSignals();
 
   const deadline = Date.now() + 15000;
   if (port == null) {
@@ -233,14 +279,14 @@ export async function launch({ extensionDir = null, port = null, env = {}, setup
         // not written yet
       }
       if (Date.now() > deadline || child.exitCode !== null) {
-        child.kill();
+        killGroup(child, 'SIGKILL');
         throw new Error(`Chromium did not report its debug port. stderr:\n${stderr.slice(-1500)}`);
       }
       // eslint-disable-next-line no-await-in-loop
       await sleep(100);
     }
     if (port === LIVE_WINDOW_PORT) {
-      child.kill();
+      killGroup(child, 'SIGKILL');
       throw new Error(`Chromium was given port ${LIVE_WINDOW_PORT}, which belongs to the live window`);
     }
   }
@@ -277,7 +323,7 @@ export async function launch({ extensionDir = null, port = null, env = {}, setup
         break;
       } catch {
         if (Date.now() > deadline) {
-          child.kill();
+          killGroup(child, 'SIGKILL');
           throw new Error(`Chromium did not start. stderr:\n${stderr.slice(-1500)}`);
         }
         // eslint-disable-next-line no-await-in-loop
@@ -301,7 +347,7 @@ export async function launch({ extensionDir = null, port = null, env = {}, setup
     if (!extensionId) await sleep(300);
   }
   if (extensionDir && !extensionId) {
-    child.kill();
+    killGroup(child, 'SIGKILL');
     throw new Error(`the extension did not load (no service worker). Chromium stderr:\n${stderr.slice(-1500)}`);
   }
 
@@ -394,10 +440,14 @@ export async function launch({ extensionDir = null, port = null, env = {}, setup
         const hardKill = setTimeout(() => child.kill('SIGKILL'), 10000);
         await exited;
         clearTimeout(hardKill);
+        await groupGone(child);
       } else {
-        child.kill('SIGKILL');
+        killGroup(child, 'SIGKILL');
         await exited;
-        fs.rmSync(profile, { recursive: true, force: true });
+        // The browser's children outlive it for a moment and may still write
+        // into the profile, which made the removal fail with ENOTEMPTY.
+        await groupGone(child);
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       }
     },
   };
