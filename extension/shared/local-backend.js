@@ -163,7 +163,7 @@ export class LocalBackend {
   }) {
     if (!model) {
       throw new Error(
-        'a model name is required for a local or OpenAI-compatible model (set it in the extension\'s Tutor settings, or COMPANION_MODEL, e.g. COMPANION_MODEL=llama3.2)'
+        'a model name is required for a local or OpenAI-compatible model (set it in Settings, or COMPANION_MODEL, e.g. COMPANION_MODEL=llama3.2)'
       );
     }
     this.baseUrl = baseUrl.replace(/\/+$/, '');

@@ -131,7 +131,7 @@ export function createTutorService({
   function permissionMessage(current) {
     return (
       `The extension isn't allowed to reach ${serverUrlFor(current)} yet. ` +
-      'Open the extension options and choose the model again (or press Test connection) to allow it.'
+      'Open Settings and choose the model again (or press Test connection) to allow it.'
     );
   }
 
@@ -173,7 +173,7 @@ export function createTutorService({
     const problem = missingRequirement(current, keys);
     if (problem) {
       configuredKey = null;
-      return configure({ backend: null, error: `${problem} Open the extension options to finish setting it up.` });
+      return configure({ backend: null, error: `${problem} Open Settings to finish setting it up.` });
     }
     const permission = await permissionFor(current);
     if (!permission.granted) {

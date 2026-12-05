@@ -181,9 +181,9 @@
       await injectPageScript();
       const modelResult = await requestModelCode();
       if (modelResult && typeof modelResult.code === "string") return modelResult.code;
-      console.warn("[leetcode-capture] could not read the editor model; nothing was captured");
+      console.warn("[MyLeet] could not read the editor model; nothing was captured");
     } catch (err) {
-      console.warn("[leetcode-capture] could not read the editor model; nothing was captured", err);
+      console.warn("[MyLeet] could not read the editor model; nothing was captured", err);
     }
     return null;
   }
@@ -254,7 +254,7 @@
   async function sendCapture(trigger, { events = document, readCode = getEditorCode } = {}) {
     const now = Date.now();
     if (isDuplicateCapture(trigger, now, lastCaptureAt)) {
-      console.log(`[leetcode-capture] skipping duplicate ${trigger} capture (already captured within the last ${CAPTURE_DEDUP_WINDOW_MS}ms)`);
+      console.log(`[MyLeet] skipping duplicate ${trigger} capture (already captured within the last ${CAPTURE_DEDUP_WINDOW_MS}ms)`);
       return;
     }
     lastCaptureAt[trigger] = now;
@@ -292,7 +292,7 @@
     } catch (err) {
       // Relay server may not be running; fail silently so it never
       // interferes with normal LeetCode use.
-      console.warn("[leetcode-capture] failed to reach relay server", err);
+      console.warn("[MyLeet] failed to reach relay server", err);
     }
   }
 
@@ -801,7 +801,7 @@
   }
   // Right away, not at the first Run or Submit: inject.js also watches for
   // the judge's verdict, which comes after a Submit's own click.
-  injectPageScript().catch((err) => console.warn("[leetcode-capture] could not load inject.js", err));
+  injectPageScript().catch((err) => console.warn("[MyLeet] could not load inject.js", err));
 
-  console.log("[leetcode-capture] content script active");
+  console.log("[MyLeet] content script active");
 })();

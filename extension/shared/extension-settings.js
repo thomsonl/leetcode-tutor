@@ -333,7 +333,7 @@ export function runtimeFor(settings) {
 // sentence for the options page and the panel, or null.
 export function missingRequirement(settings, secrets) {
   const id = settings.provider;
-  if (!id) return 'Choose a provider in the extension options.';
+  if (!id) return 'Choose a provider in Settings.';
   const fields = settings.providers[id] || {};
   for (const need of PROVIDERS[id].requires) {
     if (need === 'apiKey' ? !secrets[id] : !fields[need]) {

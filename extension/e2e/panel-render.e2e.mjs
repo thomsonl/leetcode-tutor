@@ -134,7 +134,7 @@ try {
     check(info.label === 'Tutor offline', `status label: ${info.label}`);
     const light = await page.eval(`(() => { const l = window.__q('.status .light'); return { state: window.__q('.status').dataset.state, color: getComputedStyle(l).backgroundColor, muted: getComputedStyle(window.__q('.status')).color }; })()`);
     check(light.state === 'neutral' && light.color === light.muted, `tutor offline light: ${JSON.stringify(light)}`);
-    check(!/ask a question/i.test(info.empty) && /Once the companion is running/.test(info.empty), `empty copy: ${info.empty}`);
+    check(!/ask a question/i.test(info.empty) && /Once the helper is running/.test(info.empty), `empty copy: ${info.empty}`);
     // A Run shows nothing in the feed, so the copy promises it nothing.
     check(/reviews each Submit/.test(info.empty) && /A Run is noted and goes with your next message/.test(info.empty) && !/Run and Submit attempts/.test(info.empty), `empty copy: ${info.empty}`);
     check(info.disabled && info.banner, JSON.stringify(info));
@@ -201,6 +201,17 @@ try {
     check(/^(rgba\(245, 245, 245, 0\.3\)|color\(srgb 0\.96\d* 0\.96\d* 0\.96\d* \/ 0\.3\))$/.test(m.emptyColor), `empty color: ${m.emptyColor}`);
     check(m.emptyFont === '14px/21px', `empty font: ${m.emptyFont}`);
     await page.screenshot(path.join(SHOTS, '02-header-empty.png'), { width: 1100, height: 760 });
+  });
+
+  await scenario('in Interviewer mode the empty feed invites a reply to the interviewer, not a review by the tutor', async () => {
+    const empty = () => page.eval(`window.__q('.empty p') ? window.__q('.empty p').textContent : ''`);
+    await page.eval(`window.__event({ type: 'config', provider: 'local', label: 'Local model', model: 'gpt-oss:20b', mode: 'interviewer', epoch: 'e1' })`);
+    await settle();
+    const text = await empty();
+    check(/interviewer asks the questions here\. Reply below/i.test(text) && !/tutor will review/.test(text), `interviewer empty copy: ${text}`);
+    await page.eval(`window.__event({ type: 'config', provider: 'local', label: 'Local model', model: 'gpt-oss:20b', mode: 'tutor', epoch: 'e1' })`);
+    await settle();
+    check(/tutor will review it here/.test(await empty()), `back to the tutor: ${await empty()}`);
   });
 
   await scenario('the status light: green and Connected when idle, yellow and Processing while the tutor works, green again after', async () => {
@@ -292,7 +303,7 @@ try {
     // the tutor reported, in the language selector's text style.
     check(m.font === m.langFont && m.color === m.langColor, `provider text style: ${m.font} ${m.color} vs the language selector ${m.langFont} ${m.langColor}`);
     check(Math.abs(m.providerMid) <= 0.5, `provider label centered: ${m.providerMid}`);
-    check(m.label === 'Tutor settings' && m.tip === 'Tutor settings' && m.type === 'button', `gear a11y: ${JSON.stringify(m)}`);
+    check(m.label === 'MyLeet settings' && m.tip === 'MyLeet settings' && m.type === 'button', `gear a11y: ${JSON.stringify(m)}`);
     // 1px header margin plus 12px padding, less the 4px the icon sits inside
     // its hover box: the icon ends 13px from the pane edge, where the status
     // text starts on the left.

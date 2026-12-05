@@ -135,7 +135,7 @@ try {
     await page.eval('window.__openTutor()');
     await page.waitFor(`window.__status() === 'Not set up'`, { what: '"Not set up"', timeout: 10000 });
     const banner = await page.eval('window.__banner()');
-    check(/extension options \(the gear above\)/.test(banner) && /nothing else installed/.test(banner), `banner: ${banner}`);
+    check(/in Settings \(the gear above\)/.test(banner) && /nothing else installed/.test(banner), `banner: ${banner}`);
     const composer = await page.eval(`({ disabled: window.__q('textarea').disabled, placeholder: window.__q('textarea').placeholder })`);
     check(composer.disabled && composer.placeholder === 'Choose a model to chat', `composer: ${JSON.stringify(composer)}`);
     await page.screenshot(path.join(shots, 'not-set-up-dark.png'), { width: 1100, height: 760 });

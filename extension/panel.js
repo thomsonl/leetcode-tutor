@@ -2041,8 +2041,8 @@
     const gear = document.createElement("button");
     gear.type = "button";
     gear.className = "gear";
-    gear.setAttribute("aria-label", "Tutor settings");
-    gear.title = "Tutor settings";
+    gear.setAttribute("aria-label", "MyLeet settings");
+    gear.title = "MyLeet settings";
     // Feather's "settings" gear (MIT), drawn in the text color.
     gear.innerHTML =
       '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -2445,7 +2445,7 @@
         label: "Not set up",
         ok: false,
         light: "neutral",
-        banner: "Choose the tutor's model in the extension options (the gear above). A local model or an API key needs nothing else installed.",
+        banner: "Choose the tutor's model in Settings (the gear above). A local model or an API key needs nothing else installed.",
       };
     }
     if (helperState === "updating" && (sourceReachable === false || state.companionOnline === false)) {
@@ -2513,12 +2513,12 @@
       return `Once the extension's tutor is back, ${FEED_PROMISE}`;
     }
     if (sourceReachable === false && providerChosen === false) {
-      return `Once you choose a model in the extension options, ${FEED_PROMISE}`;
+      return `Once you choose a model in Settings, ${FEED_PROMISE}`;
     }
     if (sourceReachable === false || state.companionOnline === false) {
       // The composer is disabled and the banner above says how to start the
-      // companion; don't invite a question that can't be asked.
-      return `Once the companion is running, ${FEED_PROMISE}`;
+      // helper; don't invite a question that can't be asked.
+      return `Once the helper is running, ${FEED_PROMISE}`;
     }
     // The tutor moved to another problem and forgot this one. Which problem
     // is never shown here, nor anything of its chat.
@@ -2527,6 +2527,12 @@
     }
     // A Run is only recorded (the tutor sees it with the next message), so
     // only a Submit is promised a review.
+    // The interviewer runs the conversation itself, so the invitation is to reply.
+    if (currentMode() === "interviewer") {
+      return conn.ok
+        ? "The interviewer asks the questions here. Reply below, and Submit your code when you are ready."
+        : "The interviewer asks the questions here. Submit your code when you are ready.";
+    }
     return conn.ok
       ? "Submit your code and the tutor will review it here. You can also ask a question about this problem below."
       : "Submit your code and the tutor will review it here.";
@@ -4411,7 +4417,7 @@
   // ask the student about local network access) and the panel says to pick a
   // model. The worker sends the runtime again once one is saved.
   const noTransport = {
-    unreachableHint: "Choose the tutor's model in the extension options first.",
+    unreachableHint: "Choose the tutor's model in Settings first.",
     send() {
       return Promise.reject(new Error("no model chosen"));
     },

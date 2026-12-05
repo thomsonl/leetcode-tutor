@@ -80,7 +80,7 @@ const launcher = createHelperLauncher({
     setInterval: (fn, ms) => setInterval(fn, ms),
     clearInterval: (id) => clearInterval(id),
   },
-  log: (text) => console.warn(`[leetcode-capture] ${text}`),
+  log: (text) => console.warn(`[MyLeet] ${text}`),
 });
 
 let runtime = null;
@@ -160,7 +160,7 @@ const nativeSetup = createNativeSetup({
   },
   openSettings: () => openOurPage("settings"),
   timers: { setTimeout: (fn, ms) => setTimeout(fn, ms) },
-  log: (text) => console.warn(`[leetcode-capture] ${text}`),
+  log: (text) => console.warn(`[MyLeet] ${text}`),
   // Each open Tutor panel hears that the coming drop is this reload, so it
   // says "Finishing setup" and reloads its page once the extension is back
   // (panel.js, setupRestart). A short wait lets the messages leave before
@@ -301,7 +301,7 @@ const service = createTutorService({
   permissions: { contains: (request) => api.permissions.contains(request) },
   dataConsent: DATA_CONSENT,
   extensionOrigin: new URL(api.runtime.getURL("")).origin,
-  log: (text) => console.warn(`[leetcode-capture] ${text}`),
+  log: (text) => console.warn(`[MyLeet] ${text}`),
 });
 
 const solved = createSolvedService({
@@ -310,7 +310,7 @@ const solved = createSolvedService({
     set: (items) => api.storage.local.set(items),
   },
   extensionOrigin: new URL(api.runtime.getURL("")).origin,
-  log: (text) => console.warn(`[leetcode-capture] ${text}`),
+  log: (text) => console.warn(`[MyLeet] ${text}`),
 });
 // The toolbar badge and the note that an update happened.
 const updateNotice = createUpdateNotice({
@@ -327,7 +327,7 @@ const updateNotice = createUpdateNotice({
     },
   },
   version: () => api.runtime.getManifest().version,
-  log: (text) => console.warn(`[leetcode-capture] ${text}`),
+  log: (text) => console.warn(`[MyLeet] ${text}`),
 });
 const GITHUB_RETRY_ALARM = "github-retry";
 // Accepted solutions saved to the student's own GitHub repo, once connected
@@ -349,7 +349,7 @@ const github = createGitHubSync({
     if (minutes == null) await api.alarms.clear(GITHUB_RETRY_ALARM);
     else await api.alarms.create(GITHUB_RETRY_ALARM, { delayInMinutes: minutes });
   },
-  log: (text) => console.warn(`[leetcode-capture] ${text}`),
+  log: (text) => console.warn(`[MyLeet] ${text}`),
 });
 if (api.alarms && api.alarms.onAlarm) {
   api.alarms.onAlarm.addListener((alarm) => {
@@ -605,7 +605,7 @@ const extensionUpdater = createExtensionUpdater({
   runtime: api.runtime,
   busy: extensionInUse,
   timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) },
-  log: (text) => console.warn(`[leetcode-capture] ${text}`),
+  log: (text) => console.warn(`[MyLeet] ${text}`),
 });
 if (api.runtime.onStartup) api.runtime.onStartup.addListener(() => extensionUpdater.check());
 if (api.runtime.onUpdateAvailable) api.runtime.onUpdateAvailable.addListener((details) => extensionUpdater.onUpdateAvailable(details));

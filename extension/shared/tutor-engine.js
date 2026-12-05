@@ -85,7 +85,7 @@ export function createTutorEngine({ hub, log = () => {} }) {
   // A backend set aside while none is configured (see installBackend).
   let parked = null;
   let label = 'tutor';
-  let configError = 'The tutor is not set up yet. Open the extension options to choose a model.';
+  let configError = 'The tutor is not set up yet. Open Settings to choose a model.';
   let options = { autoClearContext: true };
   // Rewords a backend error into what to do about it (see
   // extension-settings.js's explainError), per configuration.
