@@ -20,9 +20,11 @@
 //                  want is a repo picked in Settings that MyLeet cannot reach
 //                  yet: it is adopted as soon as the student grants access.
 //   githubSynced:  { repoId, problems: { [slug]: { folder, number, title, difficulty, langs } }, skipped: [slug] }
-//                  What the chosen repo holds, for the unsynced count, the
-//                  root README index and the Problem Sets mark. Rebuilt from
-//                  the repo's own files when a repo is chosen.
+//                  What the chosen repo holds, for the unsynced count and
+//                  the Problem Sets mark. Rebuilt from the repo's own files
+//                  when a repo is chosen and at every commit (the root README
+//                  index is always written from the repo's tree, never from
+//                  this map alone).
 //   githubQueue:   [{ slug, subs, at, tries }] commits that failed, retried
 //                  when Settings opens, at the next commit and at Sync all.
 //   githubBulk:    { running, slugs, index, done, total, at } a Sync all run.
@@ -33,7 +35,8 @@
 //   <number>-<slug>/README.md          title, link, difficulty, topics, stats
 //   <number>-<slug>/attempts/<date>-<id>-<status>.<ext>
 //                                      every judged submission ("all" mode)
-// A commit whose files are unchanged is skipped. The Tutor's notes are never sent.
+// A commit that would change nothing but README files (LeetCode's moving
+// "beats N%" stats, the index) is skipped. The Tutor's notes are never sent.
 //
 // Messages the worker answers (handleMessage):
 //   from the extension's own pages (Settings):
@@ -304,21 +307,77 @@ export function toBase64(value) {
 }
 
 // The problems a repo's file list holds: "<folder>/solution.<ext>" files in
-// folders named like folderName().
+// folders named like folderName(), and folders with only "attempts/" files
+// (all mode, never accepted).
 export function problemsFromPaths(paths) {
   const problems = {};
   // Several LeetCode languages share an extension; the common one is meant.
   const extToLang = { py: 'python3', sql: 'mysql' };
   for (const [lang, ext] of Object.entries(LANGUAGE_EXTENSIONS)) if (!extToLang[ext]) extToLang[ext] = lang;
+  const folderRe = '((?:(\\d{4,5})-)?([a-z0-9]+(?:-[a-z0-9]+)*))';
+  const solutionRe = new RegExp(`^${folderRe}/solution\\.([a-z]+)$`);
+  const attemptRe = new RegExp(`^${folderRe}/attempts/[^/]+\\.([a-z]+)$`);
+  const add = (folder, number, slug) => problems[slug] || (problems[slug] = { folder, number: number ? String(Number(number)) : '', title: slug, difficulty: '', langs: [] });
   for (const path of paths) {
-    const m = /^((?:(\d{4,5})-)?([a-z0-9]+(?:-[a-z0-9]+)*))\/solution\.([a-z]+)$/.exec(path);
-    if (!m || !extToLang[m[4]]) continue;
-    const [, folder, number, slug, ext] = m;
-    const p = problems[slug] || (problems[slug] = { folder, number: number ? String(Number(number)) : '', title: slug, difficulty: '', langs: [] });
-    if (!p.langs.includes(extToLang[ext])) p.langs.push(extToLang[ext]);
+    const m = solutionRe.exec(path);
+    if (m && extToLang[m[4]]) {
+      const p = add(m[1], m[2], m[3]);
+      if (!p.langs.includes(extToLang[m[4]])) p.langs.push(extToLang[m[4]]);
+      continue;
+    }
+    const a = attemptRe.exec(path);
+    if (a && extToLang[a[4]]) add(a[1], a[2], a[3]);
   }
   return problems;
 }
+
+// What the repo's root README (renderIndex) says about each problem folder:
+// { [folder]: { number, title, difficulty } }. Rows it cannot read (the
+// student edited the file) are left out, so their folder falls back to what
+// else is known.
+export function parseIndex(markdown) {
+  const out = {};
+  if (typeof markdown !== 'string') return out;
+  const row = /^\| ([^|]*) \| \[((?:\\.|[^\]\\])*)\]\(([^)\s]+)\/\) \| (Easy|Medium|Hard|-) \|/;
+  for (const line of markdown.split('\n')) {
+    const m = row.exec(line);
+    if (!m) continue;
+    let folder;
+    try {
+      folder = decodeURI(m[3]);
+    } catch {
+      continue;
+    }
+    out[folder] = {
+      number: m[1].trim() === '-' ? '' : m[1].trim(),
+      title: m[2].replace(/\\([\\`*_[\]|<>#])/g, '$1').slice(0, 200),
+      difficulty: m[4] === '-' ? '' : m[4],
+    };
+  }
+  return out;
+}
+
+// Base64 (as GitHub sends a blob, with line breaks) back to UTF-8 text.
+export function fromBase64(value) {
+  const binary = atob(String(value).replace(/\s+/g, ''));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+// The id git gives a file's content (SHA-1 of "blob <size>\0<content>"),
+// to tell which files a commit would really change without asking GitHub.
+export async function gitBlobSha(content) {
+  const body = new TextEncoder().encode(content);
+  const head = new TextEncoder().encode(`blob ${body.length}\0`);
+  const all = new Uint8Array(head.length + body.length);
+  all.set(head);
+  all.set(body, head.length);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', all));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const isReadme = (path) => path === 'README.md' || path.endsWith('/README.md');
 
 const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
 
@@ -490,12 +549,46 @@ export function createGitHubSync({
     return info;
   }
 
+  // A tree's files: { files: Map(path -> blob sha), truncated }, or null
+  // when there is none (a repo with no commits yet).
+  async function readTree(info, treeish) {
+    const { body } = await gh(`/repos/${info.name}/git/trees/${encodePath(treeish)}?recursive=1`, { allow: [404, 409] });
+    if (!body || !Array.isArray(body.tree)) return null;
+    const files = new Map();
+    for (const t of body.tree) if (t && t.type === 'blob' && typeof t.path === 'string') files.set(t.path, typeof t.sha === 'string' ? t.sha : '');
+    return { files, truncated: body.truncated === true };
+  }
+
+  // The problems a tree holds, from the repo itself: its problem folders,
+  // named by the root README's rows (then by what this browser knows, then
+  // by the slug). So a second computer, a reinstall or cleared storage still
+  // writes an index with every problem in the repo.
+  async function problemsIn(info, tree, known = {}) {
+    if (!tree) return {};
+    const problems = problemsFromPaths([...tree.files.keys()]);
+    let index = {};
+    const readme = tree.files.get('README.md');
+    if (readme) {
+      try {
+        const { body } = await gh(`/repos/${info.name}/git/blobs/${readme}`);
+        if (body && typeof body.content === 'string') index = parseIndex(fromBase64(body.content));
+      } catch (err) {
+        log(`could not read the index of ${info.name}: ${err.message}`);
+      }
+    }
+    for (const [slug, p] of Object.entries(problems)) {
+      const meta = index[p.folder] || (known[slug] && known[slug].folder === p.folder ? known[slug] : null);
+      if (meta) Object.assign(p, { title: meta.title || slug, difficulty: meta.difficulty || '', number: p.number || meta.number || '' });
+    }
+    // A tree too big for one answer misses files: keep what is known too.
+    if (tree.truncated) for (const [slug, p] of Object.entries(known)) if (!problems[slug]) problems[slug] = p;
+    return problems;
+  }
+
   // Reads what a repo already holds, so its index and the unsynced count
   // start right. A repo with no commits yet holds nothing.
   async function scanRepo(info) {
-    const { body } = await gh(`/repos/${info.name}/git/trees/${encodePath(info.branch)}?recursive=1`, { allow: [404, 409] });
-    const paths = body && Array.isArray(body.tree) ? body.tree.map((t) => (t && typeof t.path === 'string' ? t.path : '')) : [];
-    return problemsFromPaths(paths);
+    return problemsIn(info, await readTree(info, info.branch));
   }
 
   async function adopt(info) {
@@ -737,39 +830,66 @@ export function createGitHubSync({
     return { url, unchanged: false };
   }
 
-  async function commitFiles(repo, branch, files, message) {
-    const ref = await gh(`/repos/${repo}/git/ref/heads/${encodePath(branch)}`, { allow: [404, 409] });
-    if (!ref.body) return putFiles(repo, branch, files, message);
+  // The branch head: { parent, treeSha, tree } or null for an empty repo.
+  async function branchHead(info) {
+    const ref = await gh(`/repos/${info.name}/git/ref/heads/${encodePath(info.branch)}`, { allow: [404, 409] });
+    if (!ref.body) return null;
     const parent = ref.body.object.sha;
-    const { body: parentCommit } = await gh(`/repos/${repo}/git/commits/${parent}`);
+    const { body: parentCommit } = await gh(`/repos/${info.name}/git/commits/${parent}`);
+    const treeSha = parentCommit.tree.sha;
+    return { parent, treeSha, tree: await readTree(info, treeSha) };
+  }
+
+  async function commitFiles(repo, branch, head, files, message) {
     const { body: tree } = await gh(`/repos/${repo}/git/trees`, {
       method: 'POST',
-      body: { base_tree: parentCommit.tree.sha, tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.content })) },
+      body: { base_tree: head.treeSha, tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.content })) },
     });
-    if (tree.sha === parentCommit.tree.sha) return { url: '', unchanged: true };
-    const { body: commit } = await gh(`/repos/${repo}/git/commits`, { method: 'POST', body: { message, tree: tree.sha, parents: [parent] } });
+    if (tree.sha === head.treeSha) return { url: '', unchanged: true };
+    const { body: commit } = await gh(`/repos/${repo}/git/commits`, { method: 'POST', body: { message, tree: tree.sha, parents: [head.parent] } });
     await gh(`/repos/${repo}/git/refs/heads/${encodePath(branch)}`, { method: 'PATCH', body: { sha: commit.sha } });
     return { url: commit.html_url || `https://github.com/${repo}/commit/${commit.sha}`, unchanged: false };
   }
 
-  // One commit for one problem's submissions, the root index included.
+  // Whether committing `files` onto `tree` would change only README files
+  // (the stats LeetCode recomputes, a date, the index) or nothing at all.
+  // Then there is nothing new to save, and no commit is made.
+  async function onlyReadmesChange(tree, files) {
+    if (!tree) return false;
+    for (const f of files) {
+      if (isReadme(f.path)) continue;
+      if (tree.files.get(f.path) !== (await gitBlobSha(f.content))) return false;
+    }
+    return true;
+  }
+
+  // One commit for one problem's submissions, the root index included. The
+  // index lists every problem in the repo itself, not only the ones this
+  // browser has committed.
   async function commitProblem(subs) {
     const { sync, synced } = await read();
     const info = await currentRepo();
     const { folder, files, langs, best } = problemFiles(subs, sync.mode, now());
     if (!files.length) return { ok: true, unchanged: true, url: '' };
-    const before = synced.repoId === info.id ? synced.problems : {};
+    const head = await branchHead(info);
+    const known = synced.repoId === info.id ? synced.problems : {};
+    const before = await problemsIn(info, head && head.tree, known);
     const old = before[best.slug];
     const entry = {
       folder,
       number: best.number,
       title: best.title,
       difficulty: best.difficulty,
-      langs: [...new Set([...(old ? old.langs : []), ...langs])],
+      langs: [...new Set([...(old && old.folder === folder ? old.langs : []), ...langs])],
     };
     const problems = { ...before, [best.slug]: entry };
     const all = [...files, { path: 'README.md', content: renderIndex(problems) }];
-    const result = await commitFiles(info.name, info.branch, all, commitMessage(subs, Boolean(old)));
+    const message = commitMessage(subs, Boolean(old));
+    const result = !head
+      ? await putFiles(info.name, info.branch, all, message)
+      : (await onlyReadmesChange(head.tree, all))
+        ? { url: '', unchanged: true }
+        : await commitFiles(info.name, info.branch, head, all, message);
     await storage.set({ [GITHUB_SYNCED_KEY]: { repoId: info.id, problems, skipped: synced.skipped.filter((s) => s !== best.slug) } });
     const title = best.number ? `${best.number}. ${best.title}` : best.title;
     if (!result.unchanged) await writeSync({ lastCommit: { at: now().toISOString(), title, url: result.url }, failed: null });

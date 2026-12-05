@@ -2,9 +2,10 @@
 // and Git data API) and an in-memory storage.local.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   createGitHubSync, normalizeSubmission, problemFiles, renderReadme, renderIndex, commitMessage, folderName,
-  isRepoName, isNewRepoName, isBranchName, normalizeSyncSettings, problemsFromPaths, toBase64,
+  isRepoName, isNewRepoName, isBranchName, normalizeSyncSettings, problemsFromPaths, toBase64, parseIndex,
   GITHUB_AUTH_KEY, GITHUB_SYNC_KEY, GITHUB_PENDING_KEY, GITHUB_SYNCED_KEY, GITHUB_QUEUE_KEY, GITHUB_BULK_KEY,
 } from './shared/github-sync.js';
 
@@ -45,6 +46,15 @@ function fakeGitHub({ empty = false, deviceAnswers = [], tokenExpiresIn, down = 
   const created = [];
   const state = { down };
   function hash(s) { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0).toString(16); }
+  // Git's own blob ids, so the code under test can compare file contents.
+  const blobs = new Map();
+  const blobSha = (content) => {
+    const bytes = Buffer.from(content, 'utf8');
+    const sha = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+    blobs.set(sha, content);
+    return sha;
+  };
+  const listing = (map) => ({ tree: [...map.entries()].map(([path, content]) => ({ path, type: 'blob', sha: blobSha(content) })) });
   const treeShaOf = (map = files) => `tree-${hash([...map.entries()].sort().join())}`;
   const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
   const info = () => ({ full_name: repo.name, id: repo.id, private: repo.private, default_branch: 'main', permissions: { push: true } });
@@ -101,8 +111,15 @@ function fakeGitHub({ empty = false, deviceAnswers = [], tokenExpiresIn, down = 
     }
     if (p === `${R}/git/trees/main`) {
       if (!commits) return json(409, { message: 'Git Repository is empty.' });
-      return json(200, { tree: [...files.keys()].map((path) => ({ path, type: 'blob' })) });
+      return json(200, listing(files));
     }
+    const treeGet = new RegExp(`^${R}/git/trees/(tree-[0-9a-f]+)$`).exec(p);
+    if (treeGet && method === 'GET') {
+      if (treeGet[1] === treeShaOf()) return json(200, listing(files));
+      return trees.has(treeGet[1]) ? json(200, listing(trees.get(treeGet[1]))) : json(404, { message: 'Not Found' });
+    }
+    const blobGet = new RegExp(`^${R}/git/blobs/([0-9a-f]{40})$`).exec(p);
+    if (blobGet) return blobs.has(blobGet[1]) ? json(200, { content: Buffer.from(blobs.get(blobGet[1])).toString('base64').replace(/(.{60})/g, '$1\n'), encoding: 'base64' }) : json(404, { message: 'Not Found' });
     if (p === `${R}/git/ref/heads/main`) {
       if (!commits) return json(409, { message: 'Git Repository is empty.' });
       return json(200, { object: { sha: `c${commits}` } });
@@ -468,6 +485,59 @@ test('a GitHub request that never answers is stopped and the commit is queued wi
   assert.equal(answer.ok, false);
   assert.equal(answer.error, 'GitHub did not answer in time.');
   assert.equal(storage.data[GITHUB_QUEUE_KEY].length, 1);
+});
+
+test('a browser that knows nothing of the repo still writes an index with every problem in it', async () => {
+  const hub = fakeGitHub();
+  const first = make(memoryStorage(connected()), hub);
+  await first.handleMessage({ type: 'lc-tutor:github-upload', submission: SUBMISSION }, tab('two-sum'));
+  // A second computer, a reinstall or cleared storage: no githubSynced at all.
+  const storage = memoryStorage(connected());
+  const second = make(storage, hub);
+  assert.equal((await second.handleMessage({ type: 'lc-tutor:github-upload', submission: ANAGRAM }, tab('valid-anagram'))).ok, true);
+  const index = hub.files.get('README.md');
+  assert.match(index, /2 problems: 2 easy, 0 medium, 0 hard/);
+  assert.match(index, /\| 1 \| \[Two Sum\]\(0001-two-sum\/\) \| Easy \| \[python3\]\(0001-two-sum\/solution\.py\) \|/);
+  assert.match(index, /\| 242 \| \[Valid Anagram\]\(0242-valid-anagram\/\) \| Easy \|/);
+  assert.equal(hub.commits(), 3, 'one commit per problem');
+  // The local map learns what the repo holds.
+  assert.deepEqual(Object.keys(storage.data[GITHUB_SYNCED_KEY].problems).sort(), ['two-sum', 'valid-anagram']);
+});
+
+test('a problem folder the index does not describe is still listed, by its slug', async () => {
+  const hub = fakeGitHub();
+  hub.files.set('README.md', 'My own notes, not a MyLeet index.\n');
+  hub.files.set('0015-3sum/solution.cpp', 'int main() {}\n');
+  hub.files.set('0020-valid-parentheses/attempts/2026-12-01-5-wrong-answer.py', 'pass\n');
+  const sync = make(memoryStorage(connected()), hub);
+  await sync.handleMessage({ type: 'lc-tutor:github-upload', submission: SUBMISSION }, tab('two-sum'));
+  const index = hub.files.get('README.md');
+  assert.match(index, /3 problems/);
+  assert.match(index, /\| 15 \| \[3sum\]\(0015-3sum\/\) \| - \| \[cpp\]\(0015-3sum\/solution\.cpp\) \|/);
+  assert.match(index, /\| 20 \| \[valid-parentheses\]\(0020-valid-parentheses\/\) \| - \| - \|/);
+});
+
+test('re-syncing a problem whose code is unchanged makes no commit, even when its stats moved', async () => {
+  const hub = fakeGitHub();
+  const sync = make(memoryStorage(connected()), hub);
+  await sync.handleMessage({ type: 'lc-tutor:github-upload', submission: SUBMISSION }, tab('two-sum'));
+  const commits = hub.commits();
+  // LeetCode recomputes "beats N%" as others submit; that alone is no reason to commit.
+  const drifted = await sync.handleMessage({ type: 'lc-tutor:github-upload', submission: { ...SUBMISSION, runtimePercentile: 87.5, memoryPercentile: 12 } }, tab('two-sum'));
+  assert.deepEqual([drifted.ok, drifted.unchanged], [true, true]);
+  assert.equal(hub.commits(), commits);
+  assert.equal(hub.requests.filter((r) => r.method === 'POST' && r.url.endsWith('/git/trees')).length, 1, 'not even a tree is written');
+});
+
+test('the index reads back exactly what renderIndex wrote, escapes included', () => {
+  const problems = {
+    'two-sum': { folder: '0001-two-sum', number: '1', title: 'Two [Sum] | *odd* \\ name', difficulty: 'Easy', langs: ['python3'] },
+    'no-number': { folder: 'no-number', number: '', title: 'No Number', difficulty: '', langs: [] },
+  };
+  assert.deepEqual(parseIndex(renderIndex(problems)), {
+    '0001-two-sum': { number: '1', title: 'Two [Sum] | *odd* \\ name', difficulty: 'Easy' },
+    'no-number': { number: '', title: 'No Number', difficulty: '' },
+  });
 });
 
 test('a rename on GitHub is followed by the repo id', async () => {
