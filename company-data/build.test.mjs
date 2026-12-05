@@ -109,3 +109,8 @@ test('mergeDuplicates spells the names the source writes in lower case the way t
   const { companies } = mergeDuplicates([co('tcs', 'tcs', [[1, 1]]), co('carwale', 'carwale', [[1, 1]]), co('athenahealth', 'athenahealth', [[1, 1]]), co('google', 'Google', [[1, 1]])]);
   assert.deepEqual(companies.map((c) => c.name), ['TCS', 'CarWale', 'athenahealth', 'Google']);
 });
+
+test('mergeDuplicates fixes names the source misspells or capitalizes oddly, keeping their slugs', () => {
+  const { companies } = mergeDuplicates([co('dassault-sysetmes', 'Dassault Sysètmes', [[1, 1]]), co('pwc', 'Pwc', [[1, 1]]), co('heb', 'Heb', [[1, 1]]), co('exl', 'Exl', [[1, 1]]), co('dxc', 'Dxc', [[1, 1]])]);
+  assert.deepEqual(companies.map((c) => [c.slug, c.name]), [['dassault-sysetmes', 'Dassault Systèmes'], ['pwc', 'PwC'], ['heb', 'H-E-B'], ['exl', 'EXL'], ['dxc', 'DXC Technology']]);
+});

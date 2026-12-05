@@ -1,5 +1,6 @@
 // company-data/merge.mjs - puts one company that the source lists twice back into one entry,
-// and spells the names the source writes in lower case the way the companies do (COMPANY_NAMES).
+// and spells the names the source gets wrong (lower case, odd capitals, a typo) the way the companies
+// do (COMPANY_NAMES).
 //
 // The source sometimes has the same company under two names ("AT&T" and "At T", "Bill.com" and
 // "Billcom"). Showing both is confusing, so the snapshot keeps one entry with the problems of both.
@@ -22,32 +23,61 @@ export const SAME_COMPANY = [
   ['aqr-capital-management', ['aqr-capital-management-llc']],
 ];
 
-// The source writes some companies' names in lower case ("tcs", "carwale"). Their own spelling,
-// by slug. Brands that write themselves in lower case (6sense, athenahealth, blinkit, nference,
-// observe.ai) or with an inner capital (eBay, eLitmus, epiFi, myKaarma) are left as they are.
+// The source writes some companies' names in lower case ("tcs", "carwale"), with odd capitals
+// ("Hubspot", "ZScaler") or misspelled ("Dassault Sysètmes"). Their own spelling, by slug (the slug
+// stays as the source has it, since addresses and updates use it). Brands that write themselves in
+// lower case (6sense, athenahealth, blinkit, nference, observe.ai) or with an inner capital (eBay,
+// eLitmus, epiFi, myKaarma) are left as they are.
 export const COMPANY_NAMES = {
+  'analytics-quotient': 'Analytics Quotient',
+  blackstone: 'Blackstone',
   carwale: 'CarWale',
   chalo: 'Chalo',
   ciena: 'Ciena',
+  cvent: 'Cvent',
+  dailyhunt: 'Dailyhunt',
+  'dassault-sysetmes': 'Dassault Systèmes',
+  'dp-world': 'DP World',
+  dxc: 'DXC Technology',
+  exl: 'EXL',
   fivetran: 'Fivetran',
   fourkites: 'FourKites',
+  freshworks: 'Freshworks',
   fynd: 'Fynd',
+  gainsight: 'Gainsight',
+  github: 'GitHub',
+  glassdoor: 'Glassdoor',
   glovo: 'Glovo',
+  heb: 'H-E-B',
+  hubspot: 'HubSpot',
   instabase: 'Instabase',
+  keeptruckin: 'KeepTruckin',
+  mcdonalds: "McDonald's",
+  microstrategy: 'MicroStrategy',
+  mindtree: 'Mindtree',
+  moengage: 'MoEngage',
+  netsuite: 'NetSuite',
+  nextjump: 'Next Jump',
   opentext: 'OpenText',
   oyo: 'OYO',
   park: 'Park+',
   peak6: 'PEAK6',
   'persistent-systems': 'Persistent Systems',
+  pwc: 'PwC',
+  qburst: 'QBurst',
   razorpay: 'Razorpay',
   redbus: 'redBus',
+  'reliance-retails': 'Reliance Retail',
   scaler: 'Scaler',
   smartnews: 'SmartNews',
+  'software-ag': 'Software AG',
   spinny: 'Spinny',
+  't-mobile': 'T-Mobile',
   tcs: 'TCS',
   thoughtspot: 'ThoughtSpot',
   tokopedia: 'Tokopedia',
   upstox: 'Upstox',
+  zscaler: 'Zscaler',
 };
 const named = (c) => (COMPANY_NAMES[c.slug] && c.name !== COMPANY_NAMES[c.slug] ? { ...c, name: COMPANY_NAMES[c.slug] } : c);
 
