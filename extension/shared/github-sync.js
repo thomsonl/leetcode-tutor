@@ -409,19 +409,37 @@ export function createGitHubSync({
     };
   }
 
+  const fresh = (auth) => !auth.expiresAt || Date.parse(auth.expiresAt) - now().getTime() > 5 * 60 * 1000;
+
   // A token that is about to expire is refreshed first (GitHub App user
-  // tokens last 8 hours unless the app turns expiry off).
+  // tokens last 8 hours unless the app turns expiry off). A refresh token
+  // works once, so every caller shares one refresh in flight: two at once
+  // would spend it twice, and the loser would sign the student out.
+  let refreshing = null;
   async function token() {
     const { auth } = await read();
     if (!auth) throw new GitHubError('Not connected to GitHub', 401);
-    if (!auth.expiresAt || Date.parse(auth.expiresAt) - now().getTime() > 5 * 60 * 1000) return auth.token;
+    if (fresh(auth)) return auth.token;
+    if (!refreshing) refreshing = refresh(auth).finally(() => (refreshing = null));
+    return refreshing;
+  }
+
+  async function refresh(auth) {
     if (!auth.refreshToken) throw new GitHubError('GitHub sign-in expired. Connect again.', 401);
     const body = await oauth('oauth/access_token', { client_id: clientId, grant_type: 'refresh_token', refresh_token: auth.refreshToken });
     if (!body.access_token) {
-      await storage.set({ [GITHUB_AUTH_KEY]: { ...auth, expired: true } });
+      // Something else may have stored a newer token meanwhile (a sign-in,
+      // another worker run): only the token this refresh started from is
+      // marked expired, never a newer one.
+      const { auth: current } = await read();
+      if (current && current.token !== auth.token && !current.expired && fresh(current)) return current.token;
+      if (current && current.token === auth.token) await storage.set({ [GITHUB_AUTH_KEY]: { ...current, expired: true } });
       throw new GitHubError('GitHub sign-in expired. Connect again.', 401);
     }
-    await storage.set({ [GITHUB_AUTH_KEY]: tokenRecord(body, auth) });
+    const { auth: current } = await read();
+    // Disconnected while the refresh was out: the new token is not kept.
+    if (!current) throw new GitHubError('Not connected to GitHub', 401);
+    await storage.set({ [GITHUB_AUTH_KEY]: tokenRecord(body, current) });
     return body.access_token;
   }
 

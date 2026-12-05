@@ -291,6 +291,68 @@ test('an expiring token is refreshed before use', async () => {
   assert.equal(storage.data[GITHUB_AUTH_KEY].token, 'tok-2');
 });
 
+// GitHub's refresh tokens work once. Each answer takes a moment, so calls
+// that start together really overlap.
+function singleUseRefresh(data) {
+  const valid = new Set(['ref-1']);
+  let n = 0;
+  const json = (status, body) => ({ ok: status < 300, status, json: async () => body });
+  return async function fetch(url, init = {}) {
+    await new Promise((r) => setTimeout(r, 10));
+    const u = new URL(url);
+    const body = init.body ? JSON.parse(init.body) : null;
+    if (u.pathname === '/login/oauth/access_token') {
+      if (!valid.has(body.refresh_token)) return json(200, { error: 'bad_refresh_token' });
+      valid.delete(body.refresh_token);
+      n += 1;
+      valid.add(`ref-${n + 1}`);
+      if (data.onRefresh) data.onRefresh();
+      return json(200, { access_token: `tok-${n + 1}`, refresh_token: `ref-${n + 1}`, expires_in: 28800 });
+    }
+    if (u.pathname === '/repositories/42') return json(200, { full_name: 'student/leetcode', id: 42, private: true, default_branch: 'main' });
+    return json(404, { message: 'no' });
+  };
+}
+
+test('two refreshes at once share one refresh token and both stay signed in', async () => {
+  const storage = memoryStorage(connected({}, { [GITHUB_AUTH_KEY]: { token: 'tok-1', refreshToken: 'ref-1', expiresAt: new Date(Date.now() + 60_000).toISOString(), login: 'student' } }));
+  const sync = createGitHubSync({ storage, fetch: singleUseRefresh({}), clientId: 'x' });
+  const [a, b] = await Promise.all([
+    sync.handleMessage({ type: 'lc-tutor:github-state', refresh: true }, page),
+    sync.handleMessage({ type: 'lc-tutor:github-state', refresh: true }, page),
+  ]);
+  assert.deepEqual([a.connected, a.expired, b.connected, b.expired], [true, false, true, false]);
+  assert.equal(storage.data[GITHUB_AUTH_KEY].token, 'tok-2');
+  assert.equal(storage.data[GITHUB_AUTH_KEY].expired, undefined);
+});
+
+test('a failed refresh never marks a newer stored token expired', async () => {
+  const stale = { token: 'tok-0', refreshToken: 'spent', expiresAt: new Date(Date.now() + 60_000).toISOString(), login: 'student' };
+  const storage = memoryStorage(connected({}, { [GITHUB_AUTH_KEY]: stale }));
+  const newer = { token: 'tok-9', refreshToken: 'ref-9', expiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(), login: 'student' };
+  // While this refresh is out, another sign-in stores a newer token.
+  const fetch = singleUseRefresh({});
+  const sync = createGitHubSync({
+    storage,
+    clientId: 'x',
+    fetch: async (url, init) => {
+      if (url.includes('/login/oauth/access_token')) await storage.set({ [GITHUB_AUTH_KEY]: newer });
+      return fetch(url, init);
+    },
+  });
+  const state = await sync.handleMessage({ type: 'lc-tutor:github-state', refresh: true }, page);
+  assert.deepEqual([state.connected, state.expired], [true, false]);
+  assert.deepEqual(storage.data[GITHUB_AUTH_KEY], newer);
+});
+
+test('a refresh token GitHub refuses signs out only the token it came with', async () => {
+  const stale = { token: 'tok-0', refreshToken: 'spent', expiresAt: new Date(Date.now() + 60_000).toISOString(), login: 'student' };
+  const storage = memoryStorage(connected({}, { [GITHUB_AUTH_KEY]: stale }));
+  const sync = createGitHubSync({ storage, fetch: singleUseRefresh({}), clientId: 'x' });
+  const state = await sync.handleMessage({ type: 'lc-tutor:github-state', refresh: true }, page);
+  assert.deepEqual([state.connected, state.expired], [false, true]);
+});
+
 // ---- choosing a repo -------------------------------------------------------
 
 test('the repo list has the reachable repos first, then public ones MyLeet cannot reach yet', async () => {
