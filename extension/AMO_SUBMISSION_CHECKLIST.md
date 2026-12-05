@@ -58,6 +58,7 @@ What it does: adds a Tutor tab to leetcode.com/problems/* pages. When the user c
 
 Permissions:
 - storage: the user's settings and, optionally, their own OpenAI or Claude API key, kept in local extension storage.
+- alarms: only for the optional GitHub sync, to try a failed commit to the user's own repository again later (with backoff); cleared once it goes through or GitHub is disconnected.
 - host http://localhost:8135/*: a relay on the user's own computer, used only by the optional helper runtime.
 - optional host permissions http://*/* and https://*/*: never granted at install. On Save in Settings the extension requests exactly one origin: the user's local model server, the OpenAI API (or a custom OpenAI-compatible address) or api.anthropic.com. The pattern is broad only because the model server's address is whatever the user types.
 - optional nativeMessaging: requested only when the user picks a Claude or ChatGPT subscription and presses "Allow starting the helper". It talks to the native host dev.thomsonklee.leetcode_capture.

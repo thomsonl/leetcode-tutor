@@ -326,6 +326,7 @@ const updateNotice = createUpdateNotice({
   version: () => api.runtime.getManifest().version,
   log: (text) => console.warn(`[leetcode-capture] ${text}`),
 });
+const GITHUB_RETRY_ALARM = "github-retry";
 // Accepted solutions saved to the student's own GitHub repo, once connected
 // in Settings (shared/github-sync.js).
 const github = createGitHubSync({
@@ -338,8 +339,21 @@ const github = createGitHubSync({
   hasAccess: () => api.permissions.contains({ origins: GITHUB_ORIGINS }),
   // Sync all runs in an open problem tab, which is signed in to LeetCode.
   startBulk: () => askProblemTabs({ type: "lc-tutor:github-bulk-start" }),
+  // A failed commit is tried again by an alarm, which outlives the worker.
+  scheduleRetry: async (minutes) => {
+    if (!api.alarms) return;
+    if (minutes == null) await api.alarms.clear(GITHUB_RETRY_ALARM);
+    else await api.alarms.create(GITHUB_RETRY_ALARM, { delayInMinutes: minutes });
+  },
   log: (text) => console.warn(`[leetcode-capture] ${text}`),
 });
+if (api.alarms && api.alarms.onAlarm) {
+  api.alarms.onAlarm.addListener((alarm) => {
+    if (alarm && alarm.name === GITHUB_RETRY_ALARM) github.retry().catch(() => {});
+  });
+}
+// A browser restart may drop alarms: failed commits get a fresh try.
+if (api.runtime.onStartup) api.runtime.onStartup.addListener(() => github.retry().catch(() => {}));
 const SOLVED_MESSAGES = new Set(["lc-tutor:accepted", "lc-tutor:solved-set", "lc-tutor:star-set", "lc-tutor:set-list", "lc-tutor:practice", "lc-tutor:sync-check", "lc-tutor:sync-solved"]);
 
 // Asks every tab until a LeetCode problem page (the content script) answers

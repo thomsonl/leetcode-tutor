@@ -354,6 +354,7 @@ html { scrollbar-gutter: stable; }
 .gh-corner-link:hover { text-decoration: underline; }
 #github-state-sub { display: none; align-items: center; gap: 8px; height: 18px; color: var(--muted); font-size: 12px; line-height: 18px; }
 #github-card.gh-tall #github-state-sub { display: flex; }
+#github-state-sub > span:not(.gh-mini-bar) { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gh-mini-bar { display: block; width: 72px; height: 3px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
 .gh-mini-bar > span { display: block; height: 100%; background: var(--green); transition: width 0.3s ease; }
 

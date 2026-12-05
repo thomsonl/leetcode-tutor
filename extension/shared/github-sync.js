@@ -26,7 +26,9 @@
 //                  index is always written from the repo's tree, never from
 //                  this map alone).
 //   githubQueue:   [{ slug, subs, at, tries }] commits that failed, retried
-//                  when Settings opens, at the next commit and at Sync all.
+//                  on a timer (scheduleRetry, the worker's alarm) with
+//                  backoff while the queue is not empty, and also when
+//                  Settings opens, at the next commit and at Sync all.
 //   githubBulk:    { running, slugs, index, done, total, at } a Sync all run.
 //
 // What a problem becomes in the repo (one commit each time):
@@ -86,6 +88,9 @@ const MAX_CODE = 200_000;
 // small, so a request still going after this is stuck, and everything queued
 // behind it (the next commit, a Settings refresh) would wait forever.
 export const REQUEST_TIMEOUT_MS = 30_000;
+// Minutes before a failed commit is tried again, by how many tries it has
+// had: soon after a short outage, then at most once an hour.
+export const RETRY_MINUTES = [1, 2, 5, 15, 30, 60];
 const MAX_QUEUE = 50;
 const MAX_SUBS = 50;
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
@@ -143,7 +148,7 @@ export function normalizeSyncSettings(raw) {
   }
   const failed = r.failed;
   if (isObject(failed) && typeof failed.at === 'string') {
-    out.failed = { at: failed.at, error: text(failed.error, 300) };
+    out.failed = { at: failed.at, error: text(failed.error, 300), retryAt: typeof failed.retryAt === 'string' ? failed.retryAt : '' };
   }
   return out;
 }
@@ -396,12 +401,14 @@ class GitHubError extends Error {
 // The worker's side. `storage` is { get(keys), set(items), remove(keys) },
 // `fetch` the browser's fetch, `hasAccess()` whether github.com and
 // api.github.com may be reached, `startBulk()` asks an open problem tab to
-// run Sync all and resolves to { ok, reason? }.
+// run Sync all and resolves to { ok, reason? }, and `scheduleRetry(minutes)`
+// asks for retry() to be called in that many minutes (null: never).
 export function createGitHubSync({
   storage,
   fetch,
   hasAccess = async () => true,
   startBulk = async () => ({ ok: false, reason: 'no-tab' }),
+  scheduleRetry = async () => {},
   clientId = GITHUB_CLIENT_ID,
   now = () => new Date(),
   log = () => {},
@@ -640,7 +647,7 @@ export function createGitHubSync({
       mode: sync.mode,
       want: sync.want,
       lastCommit: sync.lastCommit,
-      failed: sync.failed || (queue.length ? { at: queue[0].at, error: 'Waiting to retry.' } : null),
+      failed: sync.failed || (queue.length ? { at: queue[0].at, error: '', retryAt: '' } : null),
       unsynced,
       bulk: bulk && bulk.running ? { done: bulk.done, total: bulk.total } : null,
       synced: marks,
@@ -736,9 +743,15 @@ export function createGitHubSync({
     return { ok: true };
   }
 
+  // Forgets the account and stops commits. The repo choice (githubSync)
+  // and what it holds (githubSynced) are kept on purpose: they describe the
+  // student's repo, not the sign-in, so connecting again (the token expired,
+  // a new computer's sign-in) picks the same repo up without asking, after
+  // checking the new account can still reach it (see poll()).
   async function disconnect() {
     await storage.remove([GITHUB_AUTH_KEY, GITHUB_PENDING_KEY, GITHUB_QUEUE_KEY, GITHUB_BULK_KEY]);
     await writeSync({ want: '', failed: null });
+    await scheduleRetry(null);
     return { ok: true };
   }
 
@@ -912,6 +925,23 @@ export function createGitHubSync({
     const next = [...rest, { slug, subs: merged, at: now().toISOString(), tries: prior ? (prior.tries || 0) + 1 : 1 }].slice(-MAX_QUEUE);
     await storage.set({ [GITHUB_QUEUE_KEY]: next });
     await writeSync({ failed: { at: now().toISOString(), error } });
+    await planRetry();
+  }
+
+  // Sets (or clears) the timer for the next retry, by the tries so far, and
+  // notes its time so Settings can say when it will be.
+  async function planRetry() {
+    const { auth, queue, sync } = await read();
+    if (!queue.length || !auth || auth.expired) {
+      await scheduleRetry(null);
+      if (sync.failed && sync.failed.retryAt) await writeSync({ failed: { ...sync.failed, retryAt: '' } });
+      return;
+    }
+    const tries = Math.max(1, ...queue.map((q) => q.tries || 1));
+    const minutes = RETRY_MINUTES[Math.min(tries, RETRY_MINUTES.length) - 1];
+    await scheduleRetry(minutes);
+    const failed = sync.failed || { at: queue[0].at, error: '' };
+    await writeSync({ failed: { ...failed, retryAt: new Date(now().getTime() + minutes * 60_000).toISOString() } });
   }
 
   // Commits what failed before; stops at the first one that fails again.
@@ -924,13 +954,25 @@ export function createGitHubSync({
           if (subs.length) await commitProblem(subs);
         } catch (err) {
           log(`GitHub retry failed: ${err.message}`);
+          const { queue: left } = await read();
+          await storage.set({ [GITHUB_QUEUE_KEY]: left.map((q) => (q.slug === item.slug ? { ...q, tries: (q.tries || 1) + 1 } : q)) });
+          await writeSync({ failed: { at: now().toISOString(), error: failureText(err) } });
+          await planRetry();
           return false;
         }
         const { queue: left } = await read();
         await storage.set({ [GITHUB_QUEUE_KEY]: left.filter((q) => q.slug !== item.slug) });
       }
+      await planRetry();
       return true;
     });
+  }
+
+  // The retry timer went off.
+  async function retry() {
+    const { auth } = await read();
+    if (!auth || auth.expired) return planRetry();
+    return retryQueue();
   }
 
   const failureText = (err) => (err.status === 404 ? err.message.replace(/^GitHub: /, '') : err.status === 401 ? 'GitHub sign-in expired. Connect again.' : err.message);
@@ -1042,5 +1084,5 @@ export function createGitHubSync({
     }
   }
 
-  return { handleMessage, wantsUploads, upload, state };
+  return { handleMessage, wantsUploads, upload, state, retry };
 }

@@ -37,6 +37,7 @@ This release is a tutor:
 - Progress tracking and "Practice a skill" suggestions, built from lists and LeetCode's public problem metadata bundled in the package (`shared/catalog.js`, `shared/roadmap.js`, `shared/problem-index.js`); no new permission and no network use for them.
 - A new manifest description.
 - Optional GitHub sync (Settings): signs in with GitHub's device flow for the "MyLeet for LeetCode" GitHub App and commits the user's submissions to a repository they own. It uses the existing optional host permissions, asked for `https://github.com/*` and `https://api.github.com/*` only when the user presses Connect GitHub.
+- The `alarms` permission (no install warning), so a GitHub commit that failed is tried again later, with backoff, even after the background worker stopped.
 
 ## Files to upload
 
@@ -149,6 +150,12 @@ Tutor the user on the LeetCode problem they are solving: read the problem and th
 
   ```
   Saves the user's tutor settings (chosen provider, model, server address), their own OpenAI or Claude API key if they enter one, the problems they solved or starred, the problem list they work on, where they placed the Tutor tab and, if they connect GitHub, their GitHub sign-in token and chosen repository, in the browser's local extension storage. Nothing in storage is sent anywhere except a key or token to its own service.
+  ```
+
+- `alarms`:
+
+  ```
+  Only used by the optional GitHub sync: when committing a solution to the user's own repository fails (GitHub down, no connection), one alarm tries again in a few minutes, waiting longer after each failure, and is cleared once the commit goes through or the user disconnects GitHub.
   ```
 
 - `nativeMessaging` (optional, never granted at install):

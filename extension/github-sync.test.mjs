@@ -615,6 +615,42 @@ test('a failed commit is queued, shows as failed, and goes through on the next t
   assert.equal(state.lastCommit.title, '1. Two Sum');
 });
 
+test('a failed commit is retried on a timer with backoff, says why, and the timer stops once it lands', async () => {
+  const hub = fakeGitHub({ down: true });
+  const storage = memoryStorage(connected());
+  const timers = [];
+  let clock = new Date('2026-12-04T20:00:00Z');
+  const sync = make(storage, hub, { scheduleRetry: async (minutes) => timers.push(minutes), now: () => clock });
+  await sync.handleMessage({ type: 'lc-tutor:github-upload', submission: SUBMISSION }, tab('two-sum'));
+  assert.deepEqual(timers, [1]);
+  let state = await sync.handleMessage({ type: 'lc-tutor:github-state' }, page);
+  assert.equal(state.failed.error, 'GitHub: Service Unavailable');
+  assert.equal(state.failed.retryAt, '2026-12-04T20:01:00.000Z');
+  // The timer goes off while GitHub is still down: the next wait is longer.
+  clock = new Date('2026-12-04T20:01:00Z');
+  await sync.retry();
+  assert.deepEqual(timers, [1, 2]);
+  await sync.retry();
+  await sync.retry();
+  assert.deepEqual(timers, [1, 2, 5, 15]);
+  hub.state.down = false;
+  await sync.retry();
+  assert.equal(timers.at(-1), null, 'no timer once the queue is empty');
+  state = await sync.handleMessage({ type: 'lc-tutor:github-state' }, page);
+  assert.equal(state.failed, null);
+  assert.ok(hub.files.has('0001-two-sum/solution.py'));
+});
+
+test('no retry timer runs while signed out', async () => {
+  const hub = fakeGitHub({ down: true });
+  const storage = memoryStorage(connected());
+  const timers = [];
+  const sync = make(storage, hub, { scheduleRetry: async (minutes) => timers.push(minutes) });
+  await sync.handleMessage({ type: 'lc-tutor:github-upload', submission: SUBMISSION }, tab('two-sum'));
+  await sync.handleMessage({ type: 'lc-tutor:github-disconnect' }, page);
+  assert.equal(timers.at(-1), null);
+});
+
 test('a repo MyLeet cannot reach any more is a failure with what to do', async () => {
   const hub = fakeGitHub();
   const sync = make(memoryStorage(connected({ repoId: 99 })), hub);
@@ -623,7 +659,7 @@ test('a repo MyLeet cannot reach any more is a failure with what to do', async (
   assert.match(answer.error, /cannot reach student\/leetcode/);
 });
 
-test('disconnect forgets the token and stops commits but keeps the repo choice', async () => {
+test('disconnect forgets the token and stops commits but keeps the repo choice (for the next sign-in)', async () => {
   const storage = memoryStorage(connected());
   const sync = make(storage, fakeGitHub());
   await sync.handleMessage({ type: 'lc-tutor:github-disconnect' }, page);

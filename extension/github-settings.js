@@ -201,10 +201,26 @@
     } else if (note) {
       const words = el("span", note.kind === "bad" ? "gh-error" : "", note.text);
       sub = [words];
+    } else if (state.failed) {
+      sub = [failureLine(state.failed)];
     } else if (state.unsynced > 0) {
       sub = [`${state.unsynced} unsynced`];
     }
     setCorner({ ...head, sub, tall: true });
+  }
+
+  // Why the last commit failed and when it is tried again, in one line
+  // ("GitHub: Service Unavailable. Retrying at 7:05 PM.").
+  function failureLine(failed) {
+    const why = (failed.error || "").replace(/\.$/, "");
+    const at = Date.parse(failed.retryAt || "");
+    let when = "Retrying soon";
+    if (Number.isFinite(at)) {
+      when = at - Date.now() < 60_000 ? "Retrying in a minute" : `Retrying at ${new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    }
+    const line = el("span", "gh-error", why ? `${why}. ${when}.` : `${when}.`);
+    line.title = line.textContent;
+    return line;
   }
 
   function drawConnected() {
