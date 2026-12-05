@@ -11,7 +11,10 @@
         "Added a GitHub link next to each saved problem in Problem Sets.",
         "Renamed the \"Start fresh on each problem\" option to \"Clear context on new problem\".",
         "Removed the Saved line at the bottom of Settings.",
-        "Made the Use and Create buttons the same width."
+        "Made the Use and Create buttons the same width.",
+        "Made a failed Sync from LeetCode say why next to the button.",
+        "Made a new model say Adding until it is saved, and say so when the browser does not allow it.",
+        "Fixed removing every model in Settings, which left the helper still running the last one."
       ]
     },
     {
@@ -20,13 +23,19 @@
       "items": [
         "Renamed the extension to MyLeet.",
         "Added a new icon, a graph with one lit path.",
-        "Moved the version number to the top right of every page in Settings, and removed the What's new card from the Changelog tab.",
+        "Showed whether the tutor is running, and on which model, at the top right of every page in Settings, with the version number under it, and removed the What's new card from the Changelog tab.",
         "Changed the Settings page subtitle from Tutor settings to Settings.",
         "Renamed the Progress tab to Problem Sets.",
         "Added a Companies tab: search for a company or pick one of the top companies, then see the problems it asks most, with a check next to the ones you solved. Sort by frequency or by difficulty.",
         "Added company logos to the Companies tab, shown on each company's tile.",
         "Made the progress popup on LeetCode pages show two tabs, Problem Sets and Companies. Companies opens on the company you looked at last.",
-        "Made the company lists update every day without an extension update."
+        "Made the company lists come with the extension, and refresh themselves from a daily update when one is available, without an extension update.",
+        "Added Gemini and Grok as API key providers.",
+        "Rebuilt the Add model row in Settings as Type, Provider, Model and Nickname, with the API key in the same row.",
+        "Made a pasted API key pick its provider by how the key starts, and fill in the start of the key when you pick a provider.",
+        "Added a light to the Model card that shows whether the helper is signed in to your Claude or ChatGPT subscription.",
+        "Moved the local server address, context window and key to a Local server group in Advanced, shared by every local model.",
+        "Made Check for updates show that it is checking, then when it last checked."
       ]
     },
     {
