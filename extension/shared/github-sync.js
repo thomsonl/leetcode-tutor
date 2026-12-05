@@ -213,7 +213,12 @@ export function folderName(sub) {
   return sub.slug;
 }
 
-const isoDate = (sub, now) => new Date(sub.timestamp ? sub.timestamp * 1000 : now).toISOString().slice(0, 10);
+// The day the student submitted on, in their own time zone (a 7 pm
+// submission in New York is that day, not the next one in UTC).
+export function localDate(sub, now = new Date()) {
+  const d = new Date(sub.timestamp ? sub.timestamp * 1000 : now);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 const withNewline = (code) => (code.endsWith('\n') ? code : `${code}\n`);
 const statusSlug = (status) => status.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const newestFirst = (a, b) => (b.timestamp || 0) - (a.timestamp || 0);
@@ -235,7 +240,7 @@ export function problemFiles(subs, mode, now = new Date()) {
   if (mode === 'all') {
     for (const sub of sorted) {
       const id = sub.id ? `-${sub.id}` : '';
-      files.push({ path: `${folder}/attempts/${isoDate(sub, now)}${id}-${statusSlug(sub.status)}.${LANGUAGE_EXTENSIONS[sub.lang]}`, content: withNewline(sub.code) });
+      files.push({ path: `${folder}/attempts/${localDate(sub, now)}${id}-${statusSlug(sub.status)}.${LANGUAGE_EXTENSIONS[sub.lang]}`, content: withNewline(sub.code) });
     }
   }
   if (files.length) files.push({ path: `${folder}/README.md`, content: renderReadme(best, now) });
@@ -257,7 +262,7 @@ export function renderReadme(sub, now = new Date()) {
   lines.push(
     `| Language | Result | Runtime | Memory | Date |`,
     '| --- | --- | --- | --- | --- |',
-    `| ${mdEscape(sub.langName)} | ${sub.status} | ${stat(sub.runtime, sub.runtimePercentile)} | ${stat(sub.memory, sub.memoryPercentile)} | ${isoDate(sub, now)} |`,
+    `| ${mdEscape(sub.langName)} | ${sub.status} | ${stat(sub.runtime, sub.runtimePercentile)} | ${stat(sub.memory, sub.memoryPercentile)} | ${localDate(sub, now)} |`,
     '',
     `Saved by [MyLeet](${STORE_URL}).`,
     ''

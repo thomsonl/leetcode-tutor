@@ -5,9 +5,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   createGitHubSync, normalizeSubmission, problemFiles, renderReadme, renderIndex, commitMessage, folderName,
-  isRepoName, isNewRepoName, isBranchName, normalizeSyncSettings, problemsFromPaths, toBase64, parseIndex,
+  isRepoName, isNewRepoName, isBranchName, normalizeSyncSettings, problemsFromPaths, toBase64, parseIndex, localDate,
   GITHUB_AUTH_KEY, GITHUB_SYNC_KEY, GITHUB_PENDING_KEY, GITHUB_SYNCED_KEY, GITHUB_QUEUE_KEY, GITHUB_BULK_KEY,
 } from './shared/github-sync.js';
+
+// Dates in the repo are the student's local ones: pin a zone so the
+// expected file names hold on any machine.
+process.env.TZ = 'America/New_York';
 
 const SUBMISSION = {
   submissionId: '1001',
@@ -224,6 +228,21 @@ test('a submission missing what is needed, or for an unknown language, is refuse
   assert.equal(normalizeSubmission({ ...SUBMISSION, code: 'x'.repeat(200_001) }), null);
   assert.equal(normalizeSubmission(WRONG).status, 'Wrong Answer');
   assert.equal(normalizeSubmission(WRONG).accepted, false);
+});
+
+test('the README and attempt files use the local date the student submitted on', () => {
+  try {
+    // 7 pm EST on Dec 4 is already Dec 5 in UTC.
+    const sub = normalizeSubmission({ ...SUBMISSION, timestamp: Date.parse('2026-12-05T00:00:00Z') / 1000 });
+    assert.equal(localDate(sub), '2026-12-04');
+    assert.match(renderReadme(sub), /\| 2026-12-04 \|$/m);
+    const { files } = problemFiles([sub], 'all');
+    assert.ok(files.some((f) => f.path === '0001-two-sum/attempts/2026-12-04-1001-accepted.py'));
+    process.env.TZ = 'Asia/Tokyo';
+    assert.equal(localDate(sub), '2026-12-05');
+  } finally {
+    process.env.TZ = 'America/New_York';
+  }
 });
 
 test('markdown in a title cannot break the README', () => {
