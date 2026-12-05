@@ -1813,6 +1813,19 @@ try {
     check(await page.eval(`window.__q('textarea').getAttribute('aria-label')`) === 'Message the tutor', 'back to the tutor');
   });
 
+  await scenario('a connect that hangs (the browser asking about local network access) says the browser may be asking, then clears', async () => {
+    await page.eval('(() => { window.__relayHangs = true; window.__dropStream(); })()');
+    await page.waitFor(`window.__q('.status span').textContent === 'Connecting' && /may be asking whether leetcode\\.com can reach apps on this device/.test(window.__q('.banner').textContent)`, { what: 'the hint', timeout: 12000 });
+    const seen = await page.eval(`({ banner: window.__q('.banner').textContent, placeholder: window.__q('textarea').placeholder })`);
+    check(seen.banner === "Still connecting to the tutor. Your browser may be asking whether leetcode.com can reach apps on this device. Choose Allow in that prompt, near the address bar.", seen.banner);
+    check(seen.placeholder === 'Waiting for the tutor', `placeholder: ${seen.placeholder}`);
+    await page.screenshot(path.join(SHOTS, '09-connect-hangs.png'), { width: 1100, height: 760 });
+    await page.eval('(() => { window.__relayHangs = false; window.__releaseHang(); })()');
+    await page.waitFor(`window.__streamOpen()`, { what: 'the stream' });
+    await page.eval(`window.__event({ type: 'status', companionOnline: true, busy: false, epoch: window.__epoch, openTurns: [] })`);
+    await page.waitFor(`window.__q('.status span').textContent === 'Connected' && window.__q('.banner').hidden`, { what: 'Connected again' });
+  });
+
   await scenario('no exceptions in the page', async () => {
     check(exceptions.length === 0, exceptions.join('\n'));
   });

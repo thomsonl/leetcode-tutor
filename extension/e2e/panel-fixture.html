@@ -86,6 +86,9 @@
       if (url.pathname === "/panel/events") {
         window.__eventsUrls.push(url.search);
         if (window.__relayDown) throw new TypeError("Failed to fetch");
+        // While true, connecting hangs, as it does while Chrome asks about
+        // local network access; __releaseHang() lets it through.
+        if (window.__relayHangs) await new Promise((resolve) => (window.__releaseHang = resolve));
         const body = new ReadableStream({
           start(c) {
             controller = c;

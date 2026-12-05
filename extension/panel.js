@@ -2434,6 +2434,14 @@
         banner: `The extension was updated, reloaded or turned off. Reload this page to use the ${who()} again.`,
       };
     }
+    if (relayHanging && transport === relayTransport) {
+      return {
+        label: "Connecting",
+        ok: false,
+        light: "neutral",
+        banner: `Still connecting to the ${who()}. Your browser may be asking whether leetcode.com can reach apps on this device. Choose Allow in that prompt, near the address bar.`,
+      };
+    }
     if (sourceReachable === false && transport === extensionTransport) {
       return {
         label: "Offline",
@@ -3249,7 +3257,7 @@
         ? "Finishing setup"
         : extensionGone
         ? "Reload the page to chat"
-        : sourceReachable === false && transport === extensionTransport
+        : (sourceReachable === false && transport === extensionTransport) || conn.label === "Connecting"
           ? `Waiting for the ${who()}`
           : sourceReachable === false && providerChosen === false
         ? "Choose a model to chat"
@@ -4335,6 +4343,11 @@
   let streamAbort = null;
   let relayRunning = false;
   let relayStopped = true;
+  // A connect that neither answers nor fails is, most often, Chrome holding
+  // it while it asks the student whether leetcode.com may reach this device
+  // (local network access); after RELAY_HANG_MS the panel says so.
+  const RELAY_HANG_MS = 4000;
+  let relayHanging = false;
   const visibleWaiters = [];
 
   function whenVisible() {
@@ -4366,11 +4379,24 @@
         // The epoch says which relay run lastSeq counts in; a restarted relay
         // ignores `after` from another run and replays everything it has.
         const epoch = state.epoch ? `&epoch=${encodeURIComponent(state.epoch)}` : "";
-        const res = await fetch(`${RELAY_BASE}/panel/events?after=${state.lastSeq}${epoch}`, {
-          headers: { Accept: "text/event-stream" },
-          cache: "no-store",
-          signal: abort.signal,
-        });
+        const hang = setTimeout(() => {
+          relayHanging = true;
+          scheduleRender();
+        }, RELAY_HANG_MS);
+        let res;
+        try {
+          res = await fetch(`${RELAY_BASE}/panel/events?after=${state.lastSeq}${epoch}`, {
+            headers: { Accept: "text/event-stream" },
+            cache: "no-store",
+            signal: abort.signal,
+          });
+        } finally {
+          clearTimeout(hang);
+          if (relayHanging) {
+            relayHanging = false;
+            scheduleRender();
+          }
+        }
         if (!res.ok || !res.body) throw new Error(`relay answered ${res.status}`);
         sourceReachable = true;
         delay = 1000;
