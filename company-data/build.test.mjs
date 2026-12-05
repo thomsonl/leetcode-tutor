@@ -104,3 +104,8 @@ test('mergeDuplicates folds the listed aliases and leaves companies that only sh
   assert.deepEqual(companies.map((c) => c.slug).sort(), ['attentive', 'attentive-ai', 'palantir', 'snap', 'snapdeal']);
   assert.equal(companies.find((c) => c.slug === 'palantir').timeframes.all.length, 3);
 });
+
+test('mergeDuplicates spells the names the source writes in lower case the way the companies do', () => {
+  const { companies } = mergeDuplicates([co('tcs', 'tcs', [[1, 1]]), co('carwale', 'carwale', [[1, 1]]), co('athenahealth', 'athenahealth', [[1, 1]]), co('google', 'Google', [[1, 1]])]);
+  assert.deepEqual(companies.map((c) => c.name), ['TCS', 'CarWale', 'athenahealth', 'Google']);
+});

@@ -1,4 +1,5 @@
-// company-data/merge.mjs - puts one company that the source lists twice back into one entry.
+// company-data/merge.mjs - puts one company that the source lists twice back into one entry,
+// and spells the names the source writes in lower case the way the companies do (COMPANY_NAMES).
 //
 // The source sometimes has the same company under two names ("AT&T" and "At T", "Bill.com" and
 // "Billcom"). Showing both is confusing, so the snapshot keeps one entry with the problems of both.
@@ -20,6 +21,35 @@ export const SAME_COMPANY = [
   ['kla', ['kla-tencor']],
   ['aqr-capital-management', ['aqr-capital-management-llc']],
 ];
+
+// The source writes some companies' names in lower case ("tcs", "carwale"). Their own spelling,
+// by slug. Brands that write themselves in lower case (6sense, athenahealth, blinkit, nference,
+// observe.ai) or with an inner capital (eBay, eLitmus, epiFi, myKaarma) are left as they are.
+export const COMPANY_NAMES = {
+  carwale: 'CarWale',
+  chalo: 'Chalo',
+  ciena: 'Ciena',
+  fivetran: 'Fivetran',
+  fourkites: 'FourKites',
+  fynd: 'Fynd',
+  glovo: 'Glovo',
+  instabase: 'Instabase',
+  opentext: 'OpenText',
+  oyo: 'OYO',
+  park: 'Park+',
+  peak6: 'PEAK6',
+  'persistent-systems': 'Persistent Systems',
+  razorpay: 'Razorpay',
+  redbus: 'redBus',
+  scaler: 'Scaler',
+  smartnews: 'SmartNews',
+  spinny: 'Spinny',
+  tcs: 'TCS',
+  thoughtspot: 'ThoughtSpot',
+  tokopedia: 'Tokopedia',
+  upstox: 'Upstox',
+};
+const named = (c) => (COMPANY_NAMES[c.slug] && c.name !== COMPANY_NAMES[c.slug] ? { ...c, name: COMPANY_NAMES[c.slug] } : c);
 
 const norm = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -66,7 +96,7 @@ export function mergeDuplicates(companies) {
     if (into.has(c.slug)) continue;
     const folded = companies.filter((d) => into.get(d.slug) === c.slug);
     if (!folded.length) {
-      result.push(c);
+      result.push(named(c));
       continue;
     }
     const timeframes = { ...c.timeframes };
@@ -74,7 +104,7 @@ export function mergeDuplicates(companies) {
       for (const [tf, rows] of Object.entries(d.timeframes)) timeframes[tf] = mergeRows(timeframes[tf] || [], rows);
       merged.push([c.slug, d.slug]);
     }
-    result.push({ ...c, timeframes });
+    result.push(named({ ...c, timeframes }));
   }
   return { companies: result, merged };
 }
