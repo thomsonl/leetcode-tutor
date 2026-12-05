@@ -47,6 +47,8 @@ test('no test, e2e, tooling or doc files leak, and runtime files are present', (
       assert.doesNotMatch(f, /_CHECKLIST\.md$|PRIVACY_POLICY\.md$/, f);
       assert.doesNotMatch(f, /^icons\/screenshot/, f);
       assert.doesNotMatch(f, /dev-seed\.json$|\.map$/, f);
+      // Where the logos came from is for the generator scripts, not the product.
+      assert.doesNotMatch(f, /^company-icons\/.*\.(json|md)$/, f);
     }
     for (const f of ['manifest.json', 'background.js', 'content.js', 'shared/tutor-engine.js']) {
       assert.ok(files.includes(f), `${browser} build is missing ${f}`);

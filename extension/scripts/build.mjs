@@ -23,6 +23,8 @@ export function isExcluded(relPath) {
   const parts = relPath.split(sep);
   const name = basename(relPath);
   if (parts[0] === 'company-icons' && /\.(png|svg)$/.test(name) && !SHIPPED_ICONS.has(parts.join('/'))) return true;
+  // Where the logos came from (sources.json, SOURCES.md) is for the scripts that fetch them, not the product.
+  if (parts[0] === 'company-icons' && /\.(json|md)$/i.test(name)) return true;
   if (parts.some((p) => EXCLUDED_NAMES.has(p))) return true;
   if (/\.test\.(js|mjs)$/.test(name)) return true;
   if (name.endsWith('_CHECKLIST.md')) return true;
