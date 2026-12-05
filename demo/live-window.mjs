@@ -31,6 +31,42 @@ const root = process.env.MYLEET_LIVE_DIR || path.join(os.homedir(), '.local', 's
 const relayPort = Number(process.env.MYLEET_LIVE_PORT || 8235);
 const debugPort = Number(process.env.MYLEET_LIVE_DEBUG_PORT || 9321);
 const dirs = { ext: path.join(root, 'extension'), profile: path.join(root, 'profile'), home: path.join(root, 'home'), data: path.join(root, 'data') };
+// A browser from an earlier launch that still holds the profile would take
+// this launch over (Chromium hands it to the running instance) and the script
+// would report a window that is not this one: stop and say so instead. Its
+// SingletonLock points at "<host>-<pid>"; a lock whose process is gone is
+// stale and Chromium clears it itself.
+function lockHolder(profile) {
+  let target;
+  try {
+    target = fs.readlinkSync(path.join(profile, 'SingletonLock'));
+  } catch {
+    return null;
+  }
+  const m = /^(.*)-(\d+)$/.exec(target);
+  if (!m || m[1] !== os.hostname()) return null;
+  const pid = Number(m[2]);
+  try {
+    process.kill(pid, 0);
+    return pid;
+  } catch (err) {
+    return err.code === 'EPERM' ? pid : null;
+  }
+}
+const holder = lockHolder(dirs.profile);
+if (holder) {
+  console.error(`A browser (pid ${holder}) still has the profile ${dirs.profile} open. Close that window first, then run this again.`);
+  process.exit(1);
+}
+const portTaken = await fetch(`http://127.0.0.1:${debugPort}/json/version`, { signal: AbortSignal.timeout(1500) }).then(
+  () => true,
+  () => false
+);
+if (portTaken) {
+  console.error(`Something already answers on debug port ${debugPort} (most likely the live window from an earlier launch). Close it first, or set MYLEET_LIVE_DEBUG_PORT.`);
+  process.exit(1);
+}
+
 for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
 const log = path.join(root, 'live.log');
 fs.writeFileSync(log, '');
