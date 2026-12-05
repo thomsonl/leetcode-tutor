@@ -32,7 +32,8 @@
   let pollTimer = null;
   let pollRun = 0;
   let busy = false;
-  let combo = null; // { value, creating, choice } kept across redraws while the card stays connected
+  let combo = null; // { value, creating, choice, error } kept across redraws while the card stays connected
+  let confirmPublic = false; // the "make it public?" question is showing
 
   const ask = async (message) => {
     try {
@@ -145,6 +146,7 @@
 
   function drawCode() {
     setCorner({});
+    body.appendChild(el("p", "hint gh-code-hint", "Enter this code on GitHub to connect:"));
     const codeRow = el("div", "gh-row");
     codeRow.appendChild(el("span", "gh-code", state.pending.userCode));
     const copy = button("Copy", {
@@ -163,16 +165,19 @@
     openRow.appendChild(button("Open GitHub", { primary: true, onClick: () => window.open(state.pending.verificationUri, "_blank", "noopener") }));
     openRow.appendChild(button("Cancel", { onClick: cancelConnect }));
     body.appendChild(openRow);
-    const left = el("p", "hint");
+    const left = el("p", "hint gh-expires");
     body.appendChild(left);
+    // Ticks on the whole second of the time left, so every second shows
+    // once (a plain one-second interval drifts and skips or repeats one).
+    const expires = Date.parse(state.pending.expiresAt);
     const tick = () => {
-      const ms = Date.parse(state.pending.expiresAt) - Date.now();
-      const m = Math.max(0, Math.floor(ms / 60000));
-      const s = Math.max(0, Math.floor((ms % 60000) / 1000));
-      left.textContent = `The code expires in ${m}:${String(s).padStart(2, "0")}.`;
+      if (!left.isConnected) return;
+      const ms = Math.max(0, expires - Date.now());
+      const whole = Math.ceil(ms / 1000);
+      left.textContent = `The code expires in ${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}.`;
+      if (ms > 0) setTimeout(tick, (ms % 1000) + 20);
     };
     tick();
-    const clock = setInterval(() => (left.isConnected ? tick() : clearInterval(clock)), 1000);
     if (connectError) body.appendChild(el("p", "hint gh-error", connectError));
   }
 
@@ -250,9 +255,16 @@
     if (!state.repo) return;
     const controls = el("div", "gh-controls");
     controls.appendChild(
-      segmented("Repo visibility", "Make the repo private or public", [[true, "Private"], [false, "Public"]], state.private !== false, (isPrivate) =>
-        act({ type: "lc-tutor:github-visibility", private: isPrivate }, "Could not change the repo's visibility.")
-      )
+      segmented("Repo visibility", "Make the repo private or public", [[true, "Private"], [false, "Public"]], confirmPublic ? false : state.private !== false, (isPrivate) => {
+        if (isPrivate) {
+          confirmPublic = false;
+          act({ type: "lc-tutor:github-visibility", private: true }, "Could not change the repo's visibility.");
+          return;
+        }
+        // Public shows every solution to anyone: asked once more, inline.
+        confirmPublic = true;
+        draw();
+      })
     );
     controls.appendChild(
       segmented("What to commit", "Auto-commit only accepted submissions or all submissions", [["accepted", "Accepted"], ["all", "All"]], state.mode, (mode) =>
@@ -266,6 +278,28 @@
     if (!state.bulk) sync.disabled = busy || !state.unsynced;
     controls.appendChild(sync);
     body.appendChild(controls);
+    if (confirmPublic && state.private !== false) body.appendChild(publicQuestion());
+  }
+
+  // Making the repo public, asked once more before GitHub is told.
+  function publicQuestion() {
+    const box = el("div", "gh-confirm");
+    box.setAttribute("role", "alertdialog");
+    box.setAttribute("aria-label", "Make the repo public?");
+    box.appendChild(el("p", "hint", `Anyone will be able to see ${state.repo} and every solution in it.`));
+    const row = el("div", "gh-row");
+    const yes = button("Make public", { primary: true, onClick: () => {
+      confirmPublic = false;
+      act({ type: "lc-tutor:github-visibility", private: false }, "Could not change the repo's visibility.");
+    } });
+    const no = button("Keep private", { onClick: () => {
+      confirmPublic = false;
+      draw();
+    } });
+    row.append(yes, no);
+    box.appendChild(row);
+    queueMicrotask(() => no.focus());
+    return box;
   }
 
   // One field for every choice: the list's first option creates a new repo
@@ -273,7 +307,7 @@
   // button next to it confirms: Use (an existing repo; one MyLeet cannot
   // reach yet opens GitHub to grant access) or Create.
   function repoPicker() {
-    if (!combo) combo = { value: "", creating: false, choice: null };
+    if (!combo) combo = { value: "", creating: false, choice: null, error: "" };
     // Nothing being picked: the field shows the repo in use (its current name after a rename).
     if (!combo.creating && !combo.choice) combo.value = state.repo || state.want || "";
     const field = el("div", "field");
@@ -303,6 +337,9 @@
     go.classList.add("gh-go");
     row.append(box, go);
     field.append(label, row);
+    const fieldError = el("p", "hint gh-error gh-field-error", combo.error || "");
+    fieldError.setAttribute("role", "alert");
+    if (combo.error) field.appendChild(fieldError);
 
     let items = [];
     let active = 0;
@@ -382,6 +419,8 @@
     }
     async function confirm() {
       if (go.disabled) return;
+      close();
+      combo.error = "";
       busy = true;
       setButton();
       if (combo.creating) {
@@ -394,7 +433,8 @@
           window.open(answer.installUrl, "_blank", "noopener");
           note = { text: "Install the app, then press Create again", kind: "" };
         } else {
-          note = { text: (answer && answer.error) || "Could not create the repo.", kind: "bad" };
+          // Shown under the field it is about; Create stays ready for another name.
+          combo.error = (answer && answer.error) || "Could not create the repo.";
         }
       } else {
         const answer = await ask({ type: "lc-tutor:github-use", repo: combo.choice.name });
@@ -404,6 +444,7 @@
           note = null;
         } else if (answer && answer.needsAccess) {
           window.open(answer.installUrl, "_blank", "noopener");
+          note = { text: "Give MyLeet access to this repo on GitHub", kind: "" };
         } else {
           note = { text: (answer && answer.error) || "Could not use that repo.", kind: "bad" };
         }
@@ -423,6 +464,10 @@
     });
     input.addEventListener("input", () => {
       combo.value = input.value;
+      if (combo.error) {
+        combo.error = "";
+        fieldError.remove();
+      }
       if (!combo.creating) {
         filter = input.value.trim();
         combo.choice = null;
@@ -500,7 +545,16 @@
       const reason = answer && answer.reason;
       note = {
         kind: "bad",
-        text: reason === "no-tab" ? "Open a LeetCode problem first" : reason === "signed-out" ? "Sign in to LeetCode first" : "Could not start",
+        text:
+          reason === "no-tab"
+            ? "Open a LeetCode problem first"
+            : reason === "signed-out"
+              ? "Sign in to LeetCode first"
+              : reason === "not-connected"
+                ? "Connect GitHub and pick a repo first"
+                : reason === "failed"
+                  ? "LeetCode did not answer. Reload its tab"
+                  : "Could not start. Reload this page",
       };
       setTimeout(() => {
         note = null;
@@ -567,6 +621,7 @@
     repos = null;
     combo = null;
     note = null;
+    confirmPublic = false;
     refresh();
   }
 

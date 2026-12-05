@@ -374,6 +374,9 @@ html { scrollbar-gutter: stable; }
 /* Private | Public, Accepted | All and Sync all now, evenly spaced. The
    button has one width for both of its labels so nothing moves. */
 .gh-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.gh-field-error { margin: 6px 0 0; }
+.gh-confirm { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 8px; }
+.gh-confirm .hint { margin: 0; }
 .gh-seg { position: relative; grid-auto-columns: 72px; }
 .gh-seg .prompt-tab { padding: 0; }
 .gh-sync { width: 108px; padding: 0; flex: none; }
