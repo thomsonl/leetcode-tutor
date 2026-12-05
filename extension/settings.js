@@ -2423,7 +2423,7 @@ import { PROVIDERS } from "./shared/providers.js";
       h(
         "div",
         { class: "actions" },
-        h("button", { type: "button", id: "prompt-reset-confirm", class: "btn primary", text: "Reset", onclick: () => {
+        h("button", { type: "button", id: "prompt-reset-confirm", class: "btn", text: "Reset", onclick: () => {
           confirmBox.replaceWith(actions);
           savePrompt(mode, true);
         } }),
