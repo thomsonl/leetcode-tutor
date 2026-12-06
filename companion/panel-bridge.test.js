@@ -673,6 +673,45 @@ test('end to end: switching problems in the panel tracks what the tutor has real
 
 // ---- the companion exiting mid-reply, with a relay it did not start ---------
 //
+// Right after the helper restarts its companion no problem has been seen
+// yet, and a mode switch still has to clear the panel and say so: the notice
+// goes out at once with no problem (clearing every transcript) and again
+// under the first problem that turns up, ahead of its message.
+test('end to end: a mode switch before any problem clears the panel and its notice leads the next message', async (t) => {
+  const port = await freePort();
+  const relay = await startStubRelay({ port });
+  const { server: model } = await startStubModel(() => 'Tell me your approach.');
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'leetcode-capture-mode-restart-'));
+  const settingsFile = path.join(scratch, 'config', 'settings.json');
+  const companion = spawnCompanion({ port, modelPort: model.address().port, scratch, extraEnv: { LEETCODE_CAPTURE_SETTINGS: settingsFile } });
+  t.after(() => {
+    companion.child.kill();
+    relay.close();
+    model.close();
+    fs.rmSync(scratch, { recursive: true, force: true });
+  });
+  await until(() => relay.inboxOpen() > 0, 10000, 'the companion to open its inbox');
+  relay.send({ type: 'rpc', id: 'm1', method: 'switchMode', params: { mode: 'interviewer' } });
+  await until(() => relay.rpcResults.some((r) => r.body.id === 'm1'), 10000, 'the switchMode answer');
+  assert.equal(relay.rpcResults.find((r) => r.body.id === 'm1').body.response.ok, true, JSON.stringify(relay.rpcResults));
+  const TEXT = 'Switched to Interviewer mode. Started a fresh conversation.';
+  await until(() => relay.flat().some((e) => e.type === 'notice'), 5000, 'the notice that clears the panel');
+  const first = relay.flat().filter((e) => e.type === 'notice');
+  assert.deepEqual(first.map((e) => [e.problemSlug ?? null, e.text, e.switch]), [[null, TEXT, true]]);
+
+  relay.send({ text: 'ready', problemSlug: 'two-sum' });
+  await until(() => relay.flat().some((e) => e.type === 'turn-end'), 10000, 'the reply');
+  const events = relay.flat();
+  const notice = events.findIndex((e) => e.type === 'notice' && e.problemSlug === 'two-sum');
+  assert.ok(notice >= 0, `no notice under the first problem: ${JSON.stringify(events)}`);
+  assert.deepEqual([events[notice].text, events[notice].switch], [TEXT, true]);
+  assert.ok(notice < events.findIndex((e) => e.type === 'user'), 'the notice comes before the message');
+  assert.equal(events.filter((e) => e.type === 'notice').length, 2, 'said once more, not on every message');
+  relay.send({ text: 'again', problemSlug: 'two-sum' });
+  await until(() => relay.flat().filter((e) => e.type === 'turn-end').length === 2, 10000, 'the second reply');
+  assert.equal(relay.flat().filter((e) => e.type === 'notice').length, 2);
+});
+
 // The relay outlives the companion here (started separately, as when the
 // student runs it themselves), so no epoch change rescues the panel: before
 // the relay closed open turns, the cut reply stayed "typing" forever and was

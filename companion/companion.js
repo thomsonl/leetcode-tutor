@@ -645,8 +645,10 @@ function panelPublish(event) {
   // the terminal before any capture, say) would be stored under an empty key
   // that no page ever displays: dead weight in the relay's replay buffer and
   // in every panel. Not sending it is the honest outcome. Chunks carry no slug
-  // of their own; sendAndPrintTurn skips those for such a turn.
-  if ('problemSlug' in event && !event.problemSlug) return;
+  // of their own; sendAndPrintTurn skips those for such a turn. A fresh-start
+  // notice is the exception: it clears every panel's transcripts, whichever
+  // problem it names.
+  if ('problemSlug' in event && !event.problemSlug && !(event.type === 'notice' && event.switch === true)) return;
   panelBridge.publish(event);
 }
 
@@ -689,9 +691,19 @@ function attemptLabel(capture) {
 // The problem last worked on: the one a fresh-start notice (a new mode or
 // prompt) is shown under, since a panel only shows what belongs to its own.
 let lastProblemSlug = null;
+// A fresh-start notice from before any problem was seen (right after a
+// restart): the panels were cleared at once, and the notice itself goes under
+// the first problem that turns up, ahead of its message.
+let pendingFreshNotice = null;
 function activateProblem(problemId, slug) {
   if (slug) lastProblemSlug = slug;
   const result = ledger.activate(problemId, { slug, resetOnSwitch: effective.options.autoClearContext });
+  if (pendingFreshNotice && slug) {
+    const text = pendingFreshNotice;
+    pendingFreshNotice = null;
+    // A reset says so itself, below.
+    if (!result.reset) panelPublish({ type: 'notice', problemSlug: slug, text, switch: true });
+  }
   if (!result.reset) return result;
   backend.resetContext();
   replyGuard.reset();
@@ -2145,13 +2157,12 @@ function applySettings(nextEffective, nextBackend, why = 'save') {
       )
     );
     // The panel forgets its transcripts too, as it does for a new problem.
-    if (fresh && panelBridge && lastProblemSlug) {
-      panelPublish({
-        type: 'notice',
-        problemSlug: lastProblemSlug,
-        text: modeChanged ? `Switched to ${effective.mode === 'interviewer' ? 'Interviewer' : 'Tutor'} mode. Started a fresh conversation.` : 'Prompt changed. Started a fresh conversation.',
-        switch: true,
-      });
+    // With no problem seen yet (the companion just restarted), every panel is
+    // cleared now and the notice waits for the first problem (activateProblem).
+    if (fresh && panelBridge) {
+      const text = modeChanged ? `Switched to ${effective.mode === 'interviewer' ? 'Interviewer' : 'Tutor'} mode. Started a fresh conversation.` : 'Prompt changed. Started a fresh conversation.';
+      pendingFreshNotice = lastProblemSlug ? null : text;
+      panelPublish({ type: 'notice', problemSlug: lastProblemSlug, text, switch: true });
     }
     publishConfig();
   }).catch((err) => {
