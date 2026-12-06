@@ -197,7 +197,7 @@ import { PROVIDERS } from "./shared/providers.js";
 
   function deniedMessage(pattern) {
     const host = pattern.replace(/\/\*$/, "");
-    return `The browser did not allow the extension to reach ${host}, so the tutor can't use it. Press the button again and choose Allow.`;
+    return `The browser did not allow the extension to reach ${host}, so MyLeet can't use it. Press the button again and choose Allow.`;
   }
 
   // ---- the helper app (Native Messaging) ----------------------------------------
@@ -820,10 +820,16 @@ import { PROVIDERS } from "./shared/providers.js";
     }
   }
 
+  // Named as the panel names it: the interviewer in Interviewer mode.
+  function roleName() {
+    return ext && ext.settings.mode === "interviewer" ? "Interviewer" : "Tutor";
+  }
+
   function renderConnection() {
     const saved = ext.settings.provider;
+    const role = roleName();
     if (saved && ext.settings.runtime === "extension") {
-      setConnection(true, `Tutor running in the browser: ${activeLabel(ext.active)}`);
+      setConnection(true, `${role} running in the browser: ${activeLabel(ext.active)}`);
     } else if (helper && !saved && !helperChosen()) {
       // The helper is up but nothing was ever chosen (what it would run is only its built-in default).
       setConnection("warn", "Helper working, no model saved");
@@ -831,7 +837,7 @@ import { PROVIDERS } from "./shared/providers.js";
       // Its subscription's CLI is not signed in, so every request fails.
       setConnection("warn", `Sign-in needed: ${activeLabel(helper.active)}`);
     } else if (helper && (saved || helperChosen())) {
-      setConnection(true, `Tutor running: ${activeLabel(helper.active)}`);
+      setConnection(true, `${role} running: ${activeLabel(helper.active)}`);
     } else if (saved) {
       setConnection(false, "Helper offline");
     } else {
@@ -2258,7 +2264,7 @@ import { PROVIDERS } from "./shared/providers.js";
       loadDraft(ext.settings);
       settleAdd();
       renderAfterSave();
-      showResult("save-result", "ok", `Saved. The tutor now runs in the browser with ${activeLabel(ext.active)}.`);
+      showResult("save-result", "ok", `Saved. The ${roleName().toLowerCase()} now runs in the browser with ${activeLabel(ext.active)}.`);
       syncHelperProfiles(plan);
       return;
     }
@@ -2284,7 +2290,7 @@ import { PROVIDERS } from "./shared/providers.js";
       showResult("save-result", "error", `Saved in the helper, but the extension could not switch to it: ${routed.error.message}`);
       return;
     }
-    showResult("save-result", "ok", `Saved. The tutor now uses ${activeLabel(helper.active)}.`);
+    showResult("save-result", "ok", `Saved. The ${roleName().toLowerCase()} now uses ${activeLabel(helper.active)}.`);
   }
 
   // Redraws from what was saved, but keeps what is being typed in another
@@ -2501,6 +2507,7 @@ import { PROVIDERS } from "./shared/providers.js";
     const res = await worker("lc-tutor:settings-get");
     if (!res.ok || !res.result.settings || res.result.settings.mode === ext.settings.mode) return;
     ext.settings.mode = res.result.settings.mode;
+    renderConnection();
   }
 
   // ---- loading ------------------------------------------------------------------------

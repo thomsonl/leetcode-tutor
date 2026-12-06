@@ -572,6 +572,11 @@ function stubServer({ status = 200 } = {}) {
     assert.ok(page.failedRequests.every((r) => /\/settings\/rpc$/.test(r.url)), 'and only asked it for settings');
     await page.screenshot(path.join(shots, 'browser-local-dark.png'), { scheme: 'dark' });
     await page.screenshot(path.join(shots, 'browser-local-light.png'), { scheme: 'light' });
+    // In Interviewer mode the header names the interviewer, as the panel does.
+    assert.equal((await page.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:settings-save', params: { patch: { mode: 'interviewer' } } })`)).ok, true);
+    await page.send('Page.reload');
+    await page.waitFor(`document.getElementById('connection-text').textContent === 'Interviewer running in the browser: Local model, qwen3:8b'`, { what: 'the header in Interviewer mode' });
+    await page.screenshot(path.join(shots, 'browser-local-interviewer-dark.png'), { scheme: 'dark' });
   });
 
   await scenario('removing the last model clears the setup, and it stays cleared after a reload', null, async (page) => {
