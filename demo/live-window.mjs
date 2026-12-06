@@ -10,8 +10,8 @@
 // extension id survive a relaunch. The extension copy is refreshed from the
 // checkout on every launch. Nothing touches the real browsers or the real
 // helper: the relay runs on its own port (MYLEET_LIVE_PORT, default 8235) and
-// every helper file sits in the private home. MYLEET_LIVE_GRANT_GITHUB=1: see
-// below.
+// every helper file sits in the private home. MYLEET_LIVE_GRANT_GITHUB=1 and
+// MYLEET_LIVE_ALLOW_LOCAL=1: see below.
 //
 // Writes "ready <debug port>" to <dir>/live.log once the window is up, and
 // exits when the window is closed.
@@ -120,7 +120,10 @@ const browser = await launch({
   allowLivePort: true,
   headless: false,
   env,
-  args: ['--window-size=1440,900', '--force-device-scale-factor=1'],
+  // MYLEET_LIVE_ALLOW_LOCAL=1 skips Chrome's "reach apps on this device" prompt
+  // for leetcode.com (scripted runs only, like MYLEET_LIVE_GRANT_GITHUB: CDP
+  // cannot answer it, and until it is answered the panel stays on Connecting).
+  args: ['--window-size=1440,900', '--force-device-scale-factor=1', ...(process.env.MYLEET_LIVE_ALLOW_LOCAL === '1' ? ['--disable-features=LocalNetworkAccessChecks'] : [])],
 });
 
 // The real installer, into the private home, registered for this extension
