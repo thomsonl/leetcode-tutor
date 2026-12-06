@@ -99,6 +99,18 @@ test('ticks, initials and hues', () => {
   assert.equal(initials('Goldman Sachs'), 'GS');
   assert.equal(initials('Google'), 'GO');
   assert.equal(initials('!!'), '?');
+  // A leading acronym is the company's own short name, whatever follows it.
+  assert.equal(initials('DXC Technology'), 'DXC');
+  assert.equal(initials('IBM'), 'IBM');
+  assert.equal(initials('TCS'), 'TCS');
+  assert.equal(initials('SAP Labs'), 'SAP');
+  assert.equal(initials('EY'), 'EY');
+  assert.equal(initials('BNY Mellon'), 'BNY');
+  // Mixed case, or too long for a tile, keeps the usual rule.
+  assert.equal(initials('PwC'), 'PW');
+  assert.equal(initials('JPMorgan Chase'), 'JC');
+  assert.equal(initials('EPAM Systems'), 'ES');
+  assert.equal(initials('A Company'), 'AC');
   assert.equal(tileHue('google'), tileHue('google'));
   assert.ok(tileHue('google') >= 0 && tileHue('google') < 360);
 });

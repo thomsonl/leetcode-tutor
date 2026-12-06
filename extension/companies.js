@@ -84,9 +84,14 @@ export function tileHue(slug) {
   for (const ch of slug) n = (n * 31 + ch.charCodeAt(0)) % 360;
   return n;
 }
+// The letters on a company's tile: an acronym of two or three capitals
+// leading the name is the company's own short name (DXC Technology is DXC,
+// IBM is IBM); otherwise the first letters of the first two words, or the
+// first two letters of a one-word name.
 export function initials(name) {
   const words = String(name).replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (!words.length) return '?';
+  if (/^[A-Z][A-Z0-9]{1,2}$/.test(words[0])) return words[0];
   return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
 }
 
@@ -100,7 +105,8 @@ export function companyTile(slug, name, extraClass = '') {
   // The company's own site icon, unmodified.
   if (icon && icon.kind === 'official') return h('span', { class: `${cls} official ${icon.fit}`, 'aria-hidden': 'true' }, h('img', { src: icon.file, alt: '' }));
   if (icon) return h('span', { class: `${cls} has-logo`, 'aria-hidden': 'true', style: `background:#${icon.bg}` }, h('img', { src: icon.file, alt: '', width: '28', height: '28' }));
-  return h('span', { class: cls, 'aria-hidden': 'true', text: initials(name), style: `--hue:${tileHue(slug)}` });
+  const letters = initials(name);
+  return h('span', { class: letters.length > 2 ? `${cls} three` : cls, 'aria-hidden': 'true', text: letters, style: `--hue:${tileHue(slug)}` });
 }
 
 function h(tag, attrs, ...children) {

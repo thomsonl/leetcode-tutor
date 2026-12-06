@@ -366,7 +366,7 @@ body.embed .drawer { width: min(560px, 100%); }
 .company { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; padding: 16px 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .company:hover { background: var(--fill); border-color: var(--line-strong); }
 .company:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.company-tile { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px; background: hsl(var(--hue) 55% 42%); color: #fff; font: 700 20px/1 inherit; font-family: inherit; letter-spacing: 0.02em; }
+.company-tile { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px; background: hsl(var(--hue) 55% 42%); color: #fff; font-weight: 700; font-size: 20px; line-height: 1; letter-spacing: 0.02em; }
 .company-tile.has-logo { background-color: transparent; }
 .company-tile img { display: block; width: 28px; height: 28px; }
 .company-tile.official { background: transparent; }
@@ -375,6 +375,9 @@ body.embed .drawer { width: min(560px, 100%); }
 .company-tile.small { width: 40px; height: 40px; border-radius: 10px; font-size: 15px; flex: none; }
 .company-tile.small img { width: 22px; height: 22px; }
 .company-tile.small.official img { width: 40px; height: 40px; }
+/* Three letters (an acronym such as DXC) are set a little smaller to fit. */
+.company-tile.three { font-size: 17px; letter-spacing: 0; }
+.company-tile.small.three { font-size: 13px; }
 .company-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; }
 
 .company-head { display: flex; align-items: center; gap: 16px; margin: 0 0 16px; }

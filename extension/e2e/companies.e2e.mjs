@@ -28,6 +28,7 @@ const row = (id, slug, title, d, f) => [id, slug, title, d, f];
 const INDEX = { schema: 1, generatedAt: '2026-12-01T00:00:00Z', companies: [
   { slug: 'google', name: 'Google', count: 6 }, { slug: 'facebook', name: 'Facebook', count: 3 }, { slug: 'amazon', name: 'Amazon', count: 2 },
   { slug: 'goldman-sachs', name: 'Goldman Sachs', count: 2 }, { slug: 'zebra', name: 'Zebra', count: 1 },
+  { slug: 'dxc', name: 'DXC Technology', count: 1 },
 ] };
 const GOOGLE = { schema: 1, slug: 'google', name: 'Google', timeframes: { all: [
   row(1, 'two-sum', 'Two Sum', 'E', 100), row(4, 'median-of-two-sorted-arrays', 'Median of Two Sorted Arrays', 'H', 74),
@@ -93,6 +94,13 @@ try {
     await page.type('#company-search', 'zeb');
     await page.waitFor(`document.querySelectorAll('.company').length === 1`, { what: 'one search result' });
     check((await page.eval(`document.querySelector('.company-name').textContent`)) === 'Zebra', 'Zebra found');
+    await page.screenshot(path.join(shots, 'companies-letters.png'), { width: 1100, height: 400 });
+    // An acronym keeps its own letters on the tile, and they fit it.
+    await page.type('#company-search', 'dxc');
+    await page.waitFor(`document.querySelector('.company-name')?.textContent === 'DXC Technology'`, { what: 'DXC found' });
+    const tile = await page.eval(`(() => { const t = document.querySelector('.company-tile'); const r = document.createRange(); r.selectNodeContents(t); const a = r.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { text: t.textContent, fits: a.left >= b.left + 4 && a.right <= b.right - 4 }; })()`);
+    check(tile.text === 'DXC' && tile.fits, `the DXC tile: ${JSON.stringify(tile)}`);
+    await page.screenshot(path.join(shots, 'companies-acronym.png'), { width: 1100, height: 400 });
     await page.type('#company-search', 'qqq');
     await page.waitFor(`document.querySelector('.company-grid-box .help')`, { what: 'the empty message' });
     page.close();
