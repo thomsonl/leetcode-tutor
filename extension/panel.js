@@ -2483,7 +2483,7 @@
         label: `${Who()} offline`,
         ok: false,
         light: "neutral",
-        banner: `The ${who()} isn't running. Open Settings (the gear above) and press Check again in the Helper section to start it.`,
+        banner: `The ${who()} isn't running. Open Settings (the gear above) to start it again.`,
       };
     }
     if (state.companionOnline && state.config && state.config.attention === "signin") {
@@ -3249,21 +3249,24 @@
     const canSend = conn.ok && Boolean(slug);
     p.input.disabled = !canSend;
     p.send.disabled = !canSend || sending || !p.input.value.trim() || p.input.value.length > MAX_MESSAGE_CHARS;
-    p.input.placeholder = canSend
-      ? mode === "interviewer"
-        ? "Reply to the interviewer"
-        : "Ask the tutor about this problem"
-      : setupRestart
-        ? "Finishing setup"
-        : extensionGone
-        ? "Reload the page to chat"
-        : (sourceReachable === false && transport === extensionTransport) || conn.label === "Connecting"
-          ? `Waiting for the ${who()}`
-          : sourceReachable === false && providerChosen === false
-        ? "Choose a model to chat"
-        : "Set up the helper in Settings to chat";
+    p.input.placeholder = composerPlaceholder(conn, canSend, mode);
     const label = `Message the ${who()}`;
     if (p.input.getAttribute("aria-label") !== label) p.input.setAttribute("aria-label", label);
+  }
+
+  // What the composer says when it cannot send, so it matches the banner.
+  function composerPlaceholder(conn, canSend, mode) {
+    if (canSend) return mode === "interviewer" ? "Reply to the interviewer" : "Ask the tutor about this problem";
+    if (setupRestart) return "Finishing setup";
+    if (extensionGone) return "Reload the page to chat";
+    if ((sourceReachable === false && transport === extensionTransport) || conn.label === "Connecting" || conn.label === "Updating the helper") return `Waiting for the ${who()}`;
+    if (sourceReachable === false && providerChosen === false) return "Choose a model to chat";
+    // Connected, but not on a problem page.
+    if (conn.ok) return "Open a problem to chat";
+    // No helper found at all, or one that is not set up yet.
+    if (sourceReachable === false && (helperState === null || helperState === "not-installed")) return "Set up the helper in Settings to chat";
+    // The helper is set up but the tutor stopped: opening Settings starts it.
+    return `Open Settings to start the ${who()}`;
   }
 
   function render() {

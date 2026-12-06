@@ -1800,9 +1800,12 @@ try {
       banner: window.__q('.banner').textContent,
       note: window.__qa('.tutor .note').at(-1).textContent,
       aria: window.__q('textarea').getAttribute('aria-label'),
+      placeholder: window.__q('textarea').placeholder,
     })`);
     check(seen.label === 'Interviewer offline', `label: ${seen.label}`);
-    check(/^The interviewer isn't running\./.test(seen.banner), `banner: ${seen.banner}`);
+    // The helper is set up, so the panel does not ask to set it up, nor for a Check again the card does not show.
+    check(seen.banner === "The interviewer isn't running. Open Settings (the gear above) to start it again.", `banner: ${seen.banner}`);
+    check(seen.placeholder === 'Open Settings to start the interviewer', `placeholder: ${seen.placeholder}`);
     check(seen.note === 'The interviewer stopped before this reply finished.', `note: ${seen.note}`);
     check(seen.aria === 'Message the interviewer', `aria: ${seen.aria}`);
     check(!/tutor/i.test(seen.label + seen.banner + seen.note), JSON.stringify(seen));
