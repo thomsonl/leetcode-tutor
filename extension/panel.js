@@ -1356,6 +1356,20 @@
       background: var(--pop-bg); box-shadow: var(--pop-shadow); color: var(--body); font-size: 14px; line-height: 20px; overflow-wrap: normal;
     }
     .menu[hidden] { display: none; }
+    /* The mode switch's confirmation: a small dialog centered over the panel
+       (not the page), with a light dim behind it. */
+    .confirm { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--bg) 55%, transparent); animation: confirm-fade 0.14s ease-out; }
+    .confirm-card { width: min(400px, 100%); padding: 18px 18px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--pop-bg); box-shadow: var(--pop-shadow); color: var(--body); font-size: 14px; line-height: 20px; overflow-wrap: normal; outline: none; }
+    .confirm-text { margin: 0 0 16px; color: var(--fg); text-wrap: pretty; }
+    .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .confirm-actions button { width: auto; height: 30px; padding: 0 14px; font: 500 13px / 30px var(--font); }
+    .confirm-actions button:focus-visible { outline: 1px solid color-mix(in srgb, var(--fg) 45%, transparent); outline-offset: 1px; }
+    .confirm-no { background: var(--fill); color: var(--body); }
+    .confirm-no:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 12%, transparent); }
+    .confirm-yes { background: var(--green); color: #fff; }
+    .confirm-yes:hover:not(:disabled) { background: color-mix(in srgb, var(--green) 85%, #000); }
+    @keyframes confirm-fade { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .confirm { animation: none; } }
     .opt { display: flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 6px 8px; border-radius: 6px; cursor: pointer; outline: 0; }
     /* One highlighted row, keyboard or pointer: moving the pointer over an
        entry focuses it (see wireSwitcher), so only focus paints. */
@@ -4152,7 +4166,75 @@
     return { ok: false, message };
   }
 
+  // Any conversation since the last fresh session (a mode switch starts one
+  // and drops every transcript, see startFreshSession): a message, a Submit
+  // sent to the tutor, or a reply, on any problem.
+  function hasConversation() {
+    for (const items of state.byProblem.values()) {
+      if (items.some((item) => item.kind === "user" || item.kind === "capture" || item.kind === "tutor")) return true;
+    }
+    return false;
+  }
+
+  // Asks over the panel itself whether to reset the context. Resolves true
+  // for Yes, false for No, Escape, a click outside the card, or the panel
+  // going away.
+  let confirmOpen = null;
+  function confirmReset() {
+    if (!mounted) return Promise.resolve(false);
+    if (confirmOpen) return confirmOpen;
+    const p = mounted.panel;
+    const back = p.host.shadowRoot && p.host.shadowRoot.activeElement;
+    const overlay = el("div", "confirm");
+    const card = el("div", "confirm-card");
+    card.setAttribute("role", "alertdialog");
+    card.setAttribute("aria-modal", "true");
+    const text = el("p", "confirm-text", "Your context will be reset. Do you want to continue?");
+    text.id = "lc-tutor-confirm-text";
+    card.setAttribute("aria-describedby", text.id);
+    card.setAttribute("aria-label", "Switch mode");
+    const actions = el("div", "confirm-actions");
+    const no = el("button", "confirm-no", "No");
+    no.type = "button";
+    const yes = el("button", "confirm-yes", "Yes");
+    yes.type = "button";
+    actions.append(no, yes);
+    card.append(text, actions);
+    overlay.appendChild(card);
+    p.wrap.appendChild(overlay);
+    no.focus();
+    confirmOpen = new Promise((resolve) => {
+      const done = (answer) => {
+        overlay.remove();
+        confirmOpen = null;
+        p.listeners.signal.removeEventListener("abort", onGone);
+        if (back && back.isConnected) back.focus();
+        resolve(answer);
+      };
+      const onGone = () => done(false);
+      p.listeners.signal.addEventListener("abort", onGone);
+      no.addEventListener("click", () => done(false));
+      yes.addEventListener("click", () => done(true));
+      overlay.addEventListener("pointerdown", (e) => {
+        if (e.target === overlay) done(false);
+      });
+      overlay.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          done(false);
+        } else if (e.key === "Tab") {
+          // Focus stays on the two buttons while the dialog is open.
+          e.preventDefault();
+          (p.host.shadowRoot.activeElement === no ? yes : no).focus();
+        }
+      });
+    });
+    return confirmOpen;
+  }
+
   async function chooseMode(mode) {
+    if (switchingMode || confirmOpen || mode === currentMode()) return;
+    if (hasConversation() && !(await confirmReset())) return;
     if (switchingMode || mode === currentMode()) return;
     switchingMode = mode;
     showHint("");

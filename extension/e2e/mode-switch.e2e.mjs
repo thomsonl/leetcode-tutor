@@ -99,6 +99,13 @@ try {
     window.__replies = () => window.__qa('.feed .tutor').map((n) => n.textContent);
     window.__feed = () => window.__qa('.feed > *').map((n) => n.className.split(' ')[0] + ': ' + n.textContent);
     window.__mode = () => window.__qa('.mode-opt').map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '') + (b.disabled ? '(off)' : '')).join(' ');
+    // Chooses a mode, answering Yes if the switch asks first (it does after a chat).
+    window.__pick = async (i) => {
+      window.__qa('.mode-opt')[i].click();
+      await new Promise((r) => setTimeout(r, 150));
+      const yes = window.__q('.confirm-yes');
+      if (yes) yes.click();
+    };
     window.__send = (text) => {
       const t = window.__q('textarea');
       t.value = text;
@@ -157,6 +164,41 @@ try {
     check(!systemOf(model.requests[0]).includes('technical interviewer'), 'and the interviewer prompt is not');
   });
 
+  await scenario('after a chat, switching asks first, centred in the panel; No, Escape and a click outside keep the mode and the chat', async () => {
+    const dialogOpen = () => page.eval(`Boolean(window.__q('.confirm'))`);
+    await page.eval(`window.__qa('.mode-opt')[1].click()`);
+    await page.waitFor(`window.__q('.confirm')`, { what: 'the dialog' });
+    check((await page.eval(`window.__q('.confirm-text').textContent`)) === 'Your context will be reset. Do you want to continue?', 'the question');
+    check((await page.eval(`window.__qa('.confirm-actions button').map((b) => b.textContent).join(' ')`)) === 'No Yes', 'No and Yes');
+    check((await page.eval(`window.__root().activeElement && window.__root().activeElement.textContent`)) === 'No', 'No has the focus');
+    const box = await page.eval(`(() => {
+      const r = (n) => n.getBoundingClientRect();
+      const card = r(window.__q('.confirm-card')), scroll = r(window.__q('.wrap'));
+      return { dx: (card.left + card.right) / 2 - (scroll.left + scroll.right) / 2, dy: (card.top + card.bottom) / 2 - (scroll.top + scroll.bottom) / 2, inside: card.left >= scroll.left && card.right <= scroll.right, textLines: Math.round(window.__q('.confirm-text').getBoundingClientRect().height / 20) };
+    })()`);
+    check(Math.abs(box.dx) < 1 && Math.abs(box.dy) < 1 && box.inside, `centred in the panel: ${JSON.stringify(box)}`);
+    check(box.textLines === 1, `the question fits one line in a wide panel: ${JSON.stringify(box)}`);
+    await wait(300);
+    await page.screenshot(path.join(shots, 'mode-confirm.png'), { width: 1100, height: 760 });
+    const kept = async (how) => {
+      check(!(await dialogOpen()), `${how} closes the dialog`);
+      await wait(300);
+      check((await page.eval('window.__mode()')) === 'Tutor* Interviewer', `${how} keeps the tutor: ${await page.eval('window.__mode()')}`);
+      check((await page.eval('window.__replies()')).some((t) => t.includes('Reply 1')), `${how} keeps the chat`);
+    };
+    await page.eval(`window.__q('.confirm-no').click()`);
+    await kept('No');
+    await page.eval(`window.__qa('.mode-opt')[1].click()`);
+    await page.waitFor(`window.__q('.confirm')`, { what: 'the dialog again' });
+    await page.eval(`window.__q('.confirm-no').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await kept('Escape');
+    await page.eval(`window.__qa('.mode-opt')[1].click()`);
+    await page.waitFor(`window.__q('.confirm')`, { what: 'the dialog again' });
+    await page.eval(`window.__q('.confirm').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+    await kept('A click outside');
+    check(model.requests.length === 1, 'nothing reached the model');
+  });
+
   // Zoomed screenshots of the switch in each state, to see hover, the slide and the result.
   const modeShot = async (name) => {
     const r = await page.eval(`(() => { const b = window.__q('.mode').getBoundingClientRect(); return { x: Math.max(0, b.left - 8), y: Math.max(0, b.top - 8), width: b.width + 150, height: b.height + 16 }; })()`);
@@ -178,6 +220,8 @@ try {
     await hoverOpt(0);
     await modeShot('mode-3-hover-tutor-current.png');
     await page.eval(`window.__qa('.mode-opt')[1].click()`);
+    await page.waitFor(`window.__q('.confirm')`, { what: 'the dialog' });
+    await page.eval(`window.__q('.confirm-yes').click()`);
     await wait(180);
     await modeShot('mode-4-mid-slide.png');
     await wait(900);
@@ -187,7 +231,11 @@ try {
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
     await wait(700);
     await modeShot('mode-7-resting-interviewer.png');
+    // Nothing said in Interviewer yet, so switching back does not ask.
     await page.eval(`window.__qa('.mode-opt')[0].click()`);
+    await wait(150);
+    check(!(await page.eval(`Boolean(window.__q('.confirm'))`)), 'no dialog without a chat');
+    await page.waitFor(`window.__mode() === 'Tutor* Interviewer'`, { what: 'Tutor again, straight away' });
     await wait(1200);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
   });
@@ -242,7 +290,7 @@ try {
     const other = await openProblem('add-two-numbers');
     await other.waitFor(`window.__mode() === 'Tutor Interviewer*'`, { what: 'the mode on another problem' });
     // The other tab is in front now; switching back there reaches this tab too.
-    await other.eval(`window.__qa('.mode-opt')[0].click()`);
+    await other.eval(`window.__pick(0)`);
     await other.waitFor(`window.__mode() === 'Tutor* Interviewer'`, { what: 'Tutor chosen again' });
     await page.send('Page.bringToFront');
     await page.waitFor(`window.__mode() === 'Tutor* Interviewer'`, { what: 'the first tab follows' });
@@ -347,7 +395,7 @@ try {
     let ui = await promptUi();
     check(ui.text === DEFAULT_PROMPTS.interviewer && ui.tabs === 'Tutor | Interviewer*', JSON.stringify({ ...ui, text: ui.text.slice(0, 40) }));
     await page.send('Page.bringToFront');
-    await page.eval(`window.__qa('.mode-opt')[1].click()`);
+    await page.eval(`window.__pick(1)`);
     await page.waitFor(`window.__mode() === 'Tutor Interviewer*'`, { what: 'Interviewer chosen' });
     await settings.send('Page.bringToFront');
     ui = await promptUi();

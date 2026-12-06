@@ -447,6 +447,7 @@ try {
   });
 
   // ---- the Tutor | Interviewer switch through both transports -------------------
+  // A switch after a chat asks first (see mode-switch.e2e.mjs); these answer Yes.
   const modeText = () => page.eval(`window.__qa('.mode-opt').map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '') + (b.disabled ? '(off)' : '')).join(' ')`);
 
   await scenario('the helper runtime: the mode switch goes through the relay as one word, and the worker hears of it', async () => {
@@ -456,7 +457,7 @@ try {
     await settle();
     check((await modeText()) === 'Tutor* Interviewer', `starts on the tutor: ${await modeText()}`);
     await page.eval(`(() => { window.__modeDelayMs = 400; window.__modeBody = { ok: true, mode: 'interviewer' }; window.__modeStatus = 200; })()`);
-    await page.eval(`window.__qa('.mode-opt')[1].click()`);
+    await page.eval(`(() => { window.__qa('.mode-opt')[1].click(); const yes = window.__q('.confirm-yes'); if (yes) yes.click(); })()`);
     await settle();
     check((await modeText()) === 'Tutor(off) Interviewer*(off)', `held still while the companion swaps: ${await modeText()}`);
     await page.waitFor(`window.__qa('.mode-opt').every((b) => !b.disabled)`, { what: 'the switch to land' });
@@ -474,13 +475,13 @@ try {
 
   await scenario('a refusal or an offline helper is shown, and the mode stays what it was', async () => {
     await page.eval(`(() => { window.__modeDelayMs = 0; window.__modeStatus = 409; window.__modeBody = { ok: false, error: { code: 'unavailable', message: 'The model server is not reachable.' } }; })()`);
-    await page.eval(`window.__qa('.mode-opt')[0].click()`);
+    await page.eval(`(() => { window.__qa('.mode-opt')[0].click(); const yes = window.__q('.confirm-yes'); if (yes) yes.click(); })()`);
     await page.waitFor(`!window.__q('.hint').hidden`, { what: 'the refusal' });
     check(/model server is not reachable/.test(await page.eval(`window.__q('.hint').textContent`)), 'the reason is shown');
     await page.waitFor(`window.__qa('.mode-opt').every((b) => !b.disabled)`, { what: 'the buttons to come back' });
     check((await modeText()) === 'Tutor Interviewer*', `unchanged: ${await modeText()}`);
     await page.eval(`(() => { window.__modeStatus = 503; window.__modeBody = { ok: false, error: { message: 'companion offline' } }; })()`);
-    await page.eval(`window.__qa('.mode-opt')[0].click()`);
+    await page.eval(`(() => { window.__qa('.mode-opt')[0].click(); const yes = window.__q('.confirm-yes'); if (yes) yes.click(); })()`);
     await page.waitFor(`/isn't running/.test(window.__q('.hint').textContent)`, { what: 'the offline note' });
     await page.waitFor(`window.__qa('.mode-opt').every((b) => !b.disabled)`, { what: 'the buttons to come back' });
     check((await modeText()) === 'Tutor Interviewer*', `unchanged: ${await modeText()}`);
@@ -511,7 +512,7 @@ try {
     await page.eval(`window.__posted.length = 0`);
     await page.eval(`window.__workerEvent({ type: 'config', provider: 'local', label: 'Local model', model: 'gpt-oss:20b', mode: 'tutor' })`);
     await settle();
-    await page.eval(`window.__qa('.mode-opt')[1].click()`);
+    await page.eval(`(() => { window.__qa('.mode-opt')[1].click(); const yes = window.__q('.confirm-yes'); if (yes) yes.click(); })()`);
     await settle();
     const request = await page.eval(`window.__posted.find((m) => m.type === 'switch-mode')`);
     check(request && request.mode === 'interviewer' && typeof request.reqId === 'number', `posted: ${JSON.stringify(request)}`);
@@ -522,7 +523,7 @@ try {
     // A refusal from the worker is shown and nothing changes.
     await page.eval(`window.__posted.length = 0`);
     await page.eval(`window.__toPanel({ type: 'runtime', runtime: 'extension', chosen: true, mode: 'interviewer' })`);
-    await page.eval(`window.__qa('.mode-opt')[0].click()`);
+    await page.eval(`(() => { window.__qa('.mode-opt')[0].click(); const yes = window.__q('.confirm-yes'); if (yes) yes.click(); })()`);
     await settle();
     const second = await page.eval(`window.__posted.find((m) => m.type === 'switch-mode')`);
     await page.eval(`window.__toPanel({ type: 'switch-result', reqId: ${second.reqId}, ok: false, code: 'failed', message: 'Could not switch.' })`);
