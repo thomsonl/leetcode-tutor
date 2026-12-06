@@ -1517,9 +1517,11 @@ import { PROVIDERS } from "./shared/providers.js";
 
   function profileRow(profile, index) {
     // A model added while the browser asks for access to its server (or
-    // after it refused) is drawn as waiting, not as the saved default.
-    const pending = Boolean(waitingAccess && waitingAccess === profile.id && pendingAdd && pendingAdd.id === profile.id);
-    const isDefault = profile.id === draftActive && !pending;
+    // after it refused) is drawn as waiting, not as the saved default; the
+    // saved default stays chosen until the new one is saved.
+    const waiting = waitingAccess && pendingAdd && pendingAdd.id === waitingAccess ? waitingAccess : null;
+    const pending = waiting === profile.id;
+    const isDefault = waiting ? profile.id === (ext && ext.settings.activeProfile) : profile.id === draftActive;
     const name = profileName(profile);
     const radio = h("input", {
       type: "radio",

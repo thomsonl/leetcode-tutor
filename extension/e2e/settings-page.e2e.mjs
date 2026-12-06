@@ -994,6 +994,22 @@ await scenario('an API model added while the browser still asks for access says 
   await page.screenshot(path.join(shots, 'add-lost.png'), { width: 1100, height: 700 });
 });
 
+await scenario('while an added model waits for the browser, the saved default stays chosen', null, async (page) => {
+  // api.anthropic.com is granted in this copy, so this one saves.
+  await addApiModel(page, 'sk-ant-FIRST-KEY-1234567890', 'claude-sonnet-5-5');
+  await page.waitFor(`/^Added /.test(document.getElementById('profiles-note').textContent)`, { what: 'the first model saved', timeout: 20000 });
+  await page.waitFor(SAVED, { what: 'the first save', timeout: 20000 });
+  // api.x.ai is not, and a headless browser leaves its prompt open.
+  await addApiModel(page, 'xai-AbCdEf1234567890AbCdEf', 'grok-4.7');
+  await page.waitFor(`/^Adding Grok 4\\.7\\.\\.\\. Allow/.test(document.getElementById('profiles-note').textContent)`, { what: 'the wait for the prompt' });
+  const rows = await page.eval(`[...document.querySelectorAll('#profiles .profile')].map((r) => ({ isDefault: r.hasAttribute('data-default'), pending: r.hasAttribute('data-pending'), checked: r.querySelector('input[type=radio]').checked }))`);
+  assert.deepEqual(rows, [{ isDefault: true, pending: false, checked: true }, { isDefault: false, pending: true, checked: false }], JSON.stringify(rows));
+  await page.screenshot(path.join(shots, 'add-pending-keeps-default.png'), { width: 1100, height: 700 });
+  // Leaves no question open for the next scenario (see the one above).
+  await page.send('Page.reload');
+  await page.waitFor(`document.readyState === 'complete' && /^Grok 4\\.7 was not added/.test(document.getElementById('profiles-note').textContent)`, { what: 'the lost add', timeout: 10000 });
+});
+
 await scenario('an added API model says Added once its save lands, and that it is not saved when the browser refuses access', null, async (page) => {
   await page.eval(`window.__realRequest = chrome.permissions.request.bind(chrome.permissions); chrome.permissions.request = async () => false`);
   assert.match(await addApiModel(page, 'xai-AbCdEf1234567890AbCdEf', 'grok-4.7'), /^Adding Grok 4\.7/);
