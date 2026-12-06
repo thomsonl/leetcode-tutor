@@ -413,7 +413,11 @@ import { PROVIDERS } from "./shared/providers.js";
       return ["ok", "Running"];
     }
     if (helperInfo.state === "connecting") return [null, "Starting"];
-    if (helperInfo.state === "not-installed" || helperProbe === "not-installed") return ["bad", "Not installed"];
+    const notInstalled = helperInfo.state === "not-installed" || helperProbe === "not-installed";
+    // Started from a terminal: the relay answers, so it runs, but the
+    // browser has no registration to start it by itself.
+    if (notInstalled && helper) return ["ok", "Running (started by hand)"];
+    if (notInstalled) return ["bad", "Not installed"];
     if (helperProbe === "installed") return ["ok", "Installed"];
     if (helperProbe && helperProbe.error) return ["bad", "Error"];
     return [null, "Checking"];
@@ -623,7 +627,10 @@ import { PROVIDERS } from "./shared/providers.js";
       let hasUpdateRow = false;
       const installed = helperInfo.state === "running" || helperProbe === "installed";
       if (!installed) {
-        body.appendChild(h("p", { class: "hint", text: "Run this in a terminal, then press Check again:" }));
+        const text = helper
+          ? "The extension can't start it by itself yet. To let it, run this in a terminal, then press Check again:"
+          : "Run this in a terminal, then press Check again:";
+        body.appendChild(h("p", { class: "hint", text }));
         body.appendChild(commandRow(installCommand(), "install"));
       } else {
         const updates = updateBlock();

@@ -491,6 +491,22 @@ await scenario('the Helper card asks the worker as the page opens, not after the
   assert.notEqual(await text(page, '#helper-state-text'), 'Checking');
 });
 
+await scenario('a helper started from a terminal, with no browser registration, shows as running, not Not installed', companion({ stored: applyPatch(emptySettings(), { provider: 'claude' }) }), async (page) => {
+  // The worker reports what a browser without the helper registered says;
+  // the relay (mocked) answers, as one started by hand does.
+  await page.eval(`(() => {
+    const real = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.connectNative = () => ({ error: { message: 'Specified native messaging host not found.' }, onMessage: { addListener() {} }, onDisconnect: { addListener(fn) { setTimeout(fn, 10); } }, postMessage() {}, disconnect() {} });
+    chrome.runtime.sendMessage = (message, ...rest) => /^lc-tutor:helper-(status|retry)$/.test(message && message.type) ? Promise.resolve({ permission: true, nativeApi: true, state: 'not-installed' }) : real(message, ...rest);
+  })()`);
+  await page.waitFor(`document.getElementById('helper-state-text').textContent === 'Running (started by hand)'`, { what: 'the hand-started label', timeout: 8000 });
+  assert.equal(await page.eval(`document.getElementById('helper-state').hasAttribute('data-ok')`), true, 'a green light');
+  assert.match(await text(page, '#connection-text'), /^Tutor running: Claude subscription/);
+  assert.match(await text(page, '#helper-body'), /^The extension can't start it by itself yet\. To let it, run this in a terminal, then press Check again:/);
+  assert.equal(await text(page, '#helper-error'), '', 'no error under the card');
+  await page.screenshot(path.join(shots, 'helper-started-by-hand-dark.png'), { scheme: 'dark' });
+});
+
 await scenario('no helper at all: a subscription points to the Helper section, the form waits for it, and another model can still be picked', null, async (page) => {
   await useProvider(page, 'claude');
   await page.waitFor(`!document.getElementById('offline').hidden`, { what: 'the helper note' });
