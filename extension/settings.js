@@ -1862,12 +1862,14 @@ import { PROVIDERS } from "./shared/providers.js";
     }
   }
 
-  // After a save: the added model is in (say so), or nothing was pending.
+  // After a save: the added model is in, so say so. Otherwise the note is
+  // left alone: it says something else, such as "Removed X." (a model
+  // removed before its save already replaced its Adding note that way).
   function settleAdd() {
-    const added = pendingAdd && draftProfiles.some((p) => p.id === pendingAdd.id) ? pendingAdd : null;
+    const pending = pendingAdd;
     pendingAdd = null;
     waitingAccess = null;
-    profilesNote(added ? "ok" : null, added ? `Added ${added.name}.` : "");
+    if (pending && draftProfiles.some((p) => p.id === pending.id)) profilesNote("ok", `Added ${pending.name}.`);
   }
 
   // A save that did not land leaves the added model only on this page.

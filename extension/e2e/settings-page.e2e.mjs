@@ -757,6 +757,10 @@ const focusedId = (page) => page.eval(`document.activeElement ? document.activeE
     await page.waitFor(`document.getElementById('connection-text').textContent.endsWith('gemma4:26b') && !/Enter the/.test(document.getElementById('save-result').textContent)`, { what: 'the default back on Gemma', timeout: 20000 });
     rows = await profileRows(page);
     assert.deepEqual(rows.map((r) => [r.name, r.isDefault]), [['qwen3:8b', false], ['Gemma', true]]);
+    // The note says what was removed, and the save does not wipe it.
+    await page.waitFor(SAVED, { what: 'the removal saved', timeout: 20000 });
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal(await text(page, '#profiles-note'), 'Removed Opus 5.5.', 'the Removed note stays after the save');
 
     // Rename with the keyboard: Enter keeps it, and focus returns to the rename button.
     const qwen = rows[0].id;
