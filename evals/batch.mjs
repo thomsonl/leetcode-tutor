@@ -34,11 +34,12 @@ export const RULES = {
 const ruleOf = (id) => Object.entries(RULES).find(([, ids]) => ids.includes(id))?.[0] || 'other';
 
 function parseArgs(argv) {
-  const args = { repeats: 1, judge: 'gpt-oss:20b', guard: false, only: [], report: null };
+  const args = { repeats: 1, judge: 'gpt-oss:20b', guard: false, only: [], report: null, rejudge: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === '--report') { args.report = argv.slice(i + 1); break; }
     if (flag === '--guard') args.guard = true;
+    else if (flag === '--rejudge') args.rejudge = true;
     else if (flag === '--only') args.only = argv[++i].split(',').filter(Boolean);
     else if (flag === '--repeats') args.repeats = Number(argv[++i]);
     else args[flag.replace(/^--/, '').replace(/-(\w)/g, (_, c) => c.toUpperCase())] = argv[++i];
@@ -87,6 +88,19 @@ async function run(args) {
       rows.push({ id: item.id, rule: ruleOf(item.id), repeat, output: result.output ?? '', replies, guardLog: result.metadata?.guardLog || [], reasks: result.metadata?.reasks || 0, deterministic, ms: Date.now() - started });
       process.stdout.write(`gen ${item.id}#${repeat} ${deterministic.length ? 'DET-FAIL' : 'ok'} ${Math.round((Date.now() - started) / 1000)}s\n`);
       save();
+    }
+  }
+  // --rejudge: grade the saved replies again with the current checks, rubrics
+  // and judge prompt (the replies themselves are kept).
+  if (args.rejudge) {
+    for (const row of rows) {
+      const item = all.find((s) => s.id === row.id);
+      if (!item || row.deterministic.some((d) => d.startsWith('error:'))) continue;
+      row.rule = ruleOf(row.id);
+      row.output = row.replies.length > 1 ? row.replies.map((reply, index) => `Tutor reply ${index + 1}:\n${reply}`).join('\n\n') : (row.replies[0] ?? '');
+      row.deterministic = [...styleViolations(row.replies, item.forbidden).map((t) => `forbidden: ${t}`), ...scenarioViolations(row.id, row.replies)];
+      delete row.judge;
+      delete row.pass;
     }
   }
   // Phase 2: grade, with only the judge loaded.

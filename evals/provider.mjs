@@ -85,7 +85,10 @@ export default class TutorProvider {
           log: (line) => guardLog.push(line),
         }));
       }
-      return { output: replies.at(-1), metadata: { replies, reasks, guardLog, conversation: conversation.slice(1) } };
+      // The judge sees every reply of a multi-turn scenario: a rubric about a
+      // second hint cannot be graded from that hint alone.
+      const output = replies.length > 1 ? replies.map((reply, index) => `Tutor reply ${index + 1}:\n${reply}`).join('\n\n') : replies[0];
+      return { output, metadata: { replies, reasks, guardLog, conversation: conversation.slice(1) } };
     } catch (err) {
       return { error: err.message };
     }
