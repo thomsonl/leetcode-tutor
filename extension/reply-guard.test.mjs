@@ -122,6 +122,19 @@ test('classifyMessage tells the turn kinds apart', () => {
   assert.equal(classifyMessage('anything', { trigger: 'submit' }).kind, 'submit');
 });
 
+// gemma4:12b-it-qat wrote "$O(R \\times C)$" in a plain complexity answer;
+// the panel showed it raw.
+test('repairProse turns LaTeX math into plain text, whole or split word by word', () => {
+  assert.equal(repairProse('The time is $O(R \\times C)$ overall.'), 'The time is O(R x C) overall.');
+  assert.equal(repairProse('Let $R$ be the rows and $C$ the columns.'), 'Let R be the rows and C the columns.');
+  assert.equal(repairProse('It is \\(O(n^2)\\), and space $O(n^{2})$ or $O(n \\log n)$.'), 'It is O(n^2), and space O(n^2) or O(n log n).');
+  assert.equal(repairProse('when $n \\le 10^4$'), 'when n <= 10^4');
+  assert.equal(['$O(R ', '\\times ', 'C)$ overall.'].map(repairProse).join(''), 'O(R x C) overall.');
+  // Money and code are left alone.
+  assert.equal(repairProse('It costs $5, or $10 with tax.'), 'It costs $5, or $10 with tax.');
+  assert.equal(repairProse('Run `echo $HOME` first.'), 'Run `echo $HOME` first.');
+});
+
 test('repairProse fixes dashes, emoji and arrows outside inline code', () => {
   assert.equal(repairProse(`It works ${EM} mostly.`), 'It works, mostly.');
   assert.equal(repairProse(`word${EM}word`), 'word, word');

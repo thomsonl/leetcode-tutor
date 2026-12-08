@@ -305,9 +305,28 @@ export function repairProse(text) {
         .replace(/\u2192|\u27F6|\u279C|\u2794/g, '->')
         .replace(/\u2190|\u27F5/g, '<-')
         .replace(/\u21D2|\u27F9/g, '=>')
-        .replace(/\u2194|\u27F7/g, '<->');
+        .replace(/\u2194|\u27F7/g, '<->')
+        .replace(/\S*(?:\$|\\[a-z]+\b|\\[()[\]])\S*/g, plainMath);
     })
     .join('');
+}
+
+// LaTeX math a model writes although the rules say plain text ("$O(R \times
+// C)$", "\(O(n^2)\)"), which the panel would show raw. Works on one
+// whitespace-free token at a time, so it is the same whether a word-by-word
+// stream splits the span or not; a "$" is only dropped next to math (before
+// "O(" or a letter, or after ")" or a letter), never from "$5".
+const LATEX_WORDS = { times: 'x', cdot: '*', log: 'log', ln: 'ln', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=', infty: 'infinity', sqrt: 'sqrt', left: '', right: '' };
+function plainMath(token) {
+  const math = /[\\^(]/.test(token);
+  return token
+    .replace(/\\([a-z]+)\b/g, (whole, word) => (word in LATEX_WORDS ? LATEX_WORDS[word] : whole))
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\(?:mathcal|mathrm)\{([^}]*)\}/g, '$1')
+    .replace(/\^\{([^}]*)\}/g, '^$1')
+    .replace(/\\[()[\]]/g, '')
+    .replace(/\$+(?=[A-Za-z(\\])/g, '')
+    .replace(math ? /([A-Za-z0-9)}])\$+/g : /([A-Za-z)}])\$+/g, '$1');
 }
 
 // A fenced block as shown: program code is never touched; in a trace or a
