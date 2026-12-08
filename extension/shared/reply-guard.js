@@ -112,10 +112,16 @@ const TECHNIQUES = [
   { id: 'bits', terms: /\bbit\s*(?:manipulation|mask|masks|masking|wise)\b|\bbitmasks?\b|\bxor\b/i, signals: /\^|<<|>>|\bxor\b/i },
   { id: 'sorting', terms: /\bsort(?:ing)?\s+(?:the|it|them|your|both|first|array|list|input|numbers|values)\b|\bsorted\s+order\b|\bafter\s+sorting\b/i, signals: /\bsort\s*\(|\bsorted\s*\(|\.sort\b|\bArrays\.sort\b/i },
   { id: 'data-structure', terms: /\bdata[\s-]+structures?\b/i, signals: null },
-  { id: 'lookup', terms: /\blook(?:ing)?[\s-]*ups?\b|\bconstant[\s-]+time\b|\bcomplements?\b/i, signals: /\bdict\s*\(|\bdefaultdict\b|=\s*\{\s*\}|\bHashMap\b|\bunordered_map\b|\bnew\s+Map\b|\bMap\s*</ },
+  { id: 'lookup', terms: /\blook(?:ing)?[\s-]*ups?\b|\bconstant[\s-]+time\b/i, signals: /\bdict\s*\(|\bdefaultdict\b|=\s*\{\s*\}|\bHashMap\b|\bunordered_map\b|\bnew\s+Map\b|\bMap\s*</ },
+  // "Look up the complement" is the Two Sum answer itself, so it stays a leak
+  // even once the student has named a hash map and lookups are fine to explain.
+  { id: 'complement', terms: /\bcomplements?\b/i, signals: /\bcomplement\b|\btarget\s*-\s*\w/i },
   { id: 'remembering', terms: /\bremember(?:ing)?\b|\bstor(?:e|ing)\s+(?:the\s+|each\s+)?(?:values?|numbers?|elements?|indices|indexes)\b|\bkeep\s+track\s+of\s+(?:the\s+)?(?:values?|numbers?|elements?|what)\b/i, signals: /\bseen\b|\bvisited\b|\bmemo\b|\bcache\b|\bdp\b|\bset\s*\(|\bdict\s*\(|=\s*\{\s*\}|\bHashMap\b|\bunordered_(?:map|set)\b/ },
   { id: 'recursion', terms: /\brecursion\b|\brecursive(?:ly)?\b/i, signals: null },
 ];
+
+// The groups that are one specific data structure (as opposed to a method).
+const CONCRETE_STRUCTURES = ['hash-map', 'hash-set', 'heap', 'stack', 'queue', 'trie', 'union-find', 'tree-index'];
 
 // Whether `code` calls a function it defines from inside (recursion), which
 // makes DFS and recursion the student's own ideas.
@@ -153,6 +159,15 @@ export function namedTechniques({ prose: rawProse = '', code = '' } = {}) {
   if (named.has('dfs')) named.add('recursion');
   if (named.has('recursion')) named.add('dfs');
   if (named.has('bfs')) named.add('queue');
+  // Once the student names a concrete structure, the general words that
+  // describe it are theirs too: a hash map "is a data structure" with fast
+  // "lookups". These groups exist to catch leading questions about an
+  // unnamed structure ("which data structure gives constant-time lookup?"),
+  // and without this a plain answer to "what is a hash map?" lost every
+  // sentence to the guard and became the fallback.
+  if (CONCRETE_STRUCTURES.some((id) => named.has(id))) named.add('data-structure');
+  if (named.has('hash-map') || named.has('hash-set')) named.add('lookup');
+  if (named.has('dynamic-programming')) named.add('remembering');
   return named;
 }
 
@@ -421,6 +436,13 @@ function askedWhatTried(prose) {
   return prose.split(/(?<=[.!?])\s+/).some((sentence) => sentence.includes('?') && STUCK_QUESTION_RE.test(sentence));
 }
 
+// `text` without "constant-time lookups" once lookups are the student's own
+// idea (they named a hash map or set): describing the structure they asked
+// about is not a target complexity for their problem.
+function lookupsExplained(text, named) {
+  return named.has('lookup') ? text.replace(/\bconstant[\s-]+time\s+lookups?\b/gi, '') : text;
+}
+
 // Why a streamed unit must be dropped (a short rule name), or null.
 function dropReason(unit, policy, context) {
   if (unit.type === 'fence') {
@@ -436,7 +458,7 @@ function dropReason(unit, policy, context) {
   const text = matchable(unit.text);
   if (policy.dropVerdicts && VERDICT_RE.test(text)) return 'verdict';
   if (policy.dropTechniques && unnamedTechniques(text, context.named).length) return 'technique';
-  if (policy.dropTargets && (TARGET_COMPLEXITY_RE.test(text) || OPTIMAL_RE.test(text))) return 'complexity';
+  if (policy.dropTargets && (TARGET_COMPLEXITY_RE.test(lookupsExplained(text, context.named)) || OPTIMAL_RE.test(text))) return 'complexity';
   if (policy.dropSuggestions && (OPTIMAL_SWITCH_RE.test(text) || statesTarget(text))) return 'complexity';
   if (policy.dropRepairs && REPAIR_RE.test(text)) return 'repair';
   return null;

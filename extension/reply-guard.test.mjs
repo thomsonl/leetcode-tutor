@@ -381,6 +381,32 @@ test('asking a leading question about a data structure or a lookup is dropped in
   assert.equal(shown, 'Your loops check every pair. Which step repeats work?');
 });
 
+// Seen live with gemma4:12b-it-qat: the whole one-sentence answer to "what is
+// a hash map?" was dropped (it says "data structure" and "look up") and the
+// student got the "could not answer that" fallback instead.
+test('a concept question about a structure the student named gets its answer', async () => {
+  const answer = 'A hash map is a data structure that stores key-value pairs, allowing you to look up a value quickly if you know its corresponding key.';
+  const backend = fakeBackend([answer]);
+  const { shown } = await run(backend, createReplyGuard(), { text: 'In one sentence, what is a hash map?', code: twoSum });
+  assert.equal(shown, answer);
+  assert.equal(backend.instructions.length, 0, 'no re-ask');
+  const lookups = 'A hash set stores unique values with constant-time lookups on average.';
+  const set = await run(fakeBackend([lookups]), createReplyGuard(), { text: 'What is a hash set?', code: twoSum });
+  assert.equal(set.shown, lookups);
+  const heap = 'A heap is a tree-shaped data structure that always keeps the smallest (or largest) value on top.';
+  assert.equal((await run(fakeBackend([heap]), createReplyGuard(), { text: 'What is a heap?', code: twoSum })).shown, heap);
+});
+
+test('explaining a named hash map still never ties it to the complement or another unnamed idea', async () => {
+  const reply = 'A hash map stores key-value pairs with fast lookups. Here you could look up each complement as you go. A heap is different.';
+  const { shown } = await run(fakeBackend([reply]), createReplyGuard(), { text: 'What is a hash map?', code: twoSum });
+  assert.equal(shown.trim(), 'A hash map stores key-value pairs with fast lookups.');
+  // Without a named structure, the general words are still a leading question.
+  assert.deepEqual([...namedTechniques({ prose: 'Why is my code slow?', code: twoSum })].filter((id) => ['data-structure', 'lookup', 'complement'].includes(id)), []);
+  assert.ok(namedTechniques({ prose: 'what is a hash map?' }).has('data-structure'));
+  assert.ok(!namedTechniques({ prose: 'what is a hash map?' }).has('complement'));
+});
+
 test('a question that tells them to remember earlier values is dropped unless their code already does', async () => {
   const reply = 'Your loops check every pair. What could you remember from earlier iterations to skip comparisons? Which step repeats work?';
   const backend = fakeBackend([reply]);
