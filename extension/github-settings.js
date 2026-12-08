@@ -35,7 +35,6 @@ function startGitHubCard() {
   let pollRun = 0;
   let busy = false;
   let combo = null; // { value, creating, choice, error } kept across redraws while the card stays connected
-  let confirmPublic = false; // the "make it public?" question is showing
 
   const ask = async (message) => {
     try {
@@ -52,8 +51,8 @@ function startGitHubCard() {
     return node;
   }
 
-  function button(label, { primary = false, danger = false, onClick } = {}) {
-    const b = el("button", danger ? "btn danger" : primary ? "btn primary" : "btn", label);
+  function button(label, { primary = false, onClick } = {}) {
+    const b = el("button", primary ? "btn primary" : "btn", label);
     b.type = "button";
     if (onClick) b.addEventListener("click", onClick);
     return b;
@@ -249,7 +248,7 @@ function startGitHubCard() {
     if (state.login) text.appendChild(outLink(`github.com/${state.login}`, `https://github.com/${encodeURIComponent(state.login)}`));
     who.appendChild(text);
     account.appendChild(who);
-    account.appendChild(button("Disconnect", { danger: true, onClick: disconnect }));
+    account.appendChild(button("Disconnect", { onClick: disconnect }));
     body.appendChild(account);
 
     body.appendChild(repoPicker());
@@ -257,16 +256,9 @@ function startGitHubCard() {
     if (!state.repo) return;
     const controls = el("div", "gh-controls");
     controls.appendChild(
-      segmented("Repo visibility", "Make the repo private or public", [[true, "Private"], [false, "Public"]], state.private !== false, (isPrivate) => {
-        if (isPrivate) {
-          confirmPublic = false;
-          act({ type: "lc-tutor:github-visibility", private: true }, "Could not change the repo's visibility.");
-          return;
-        }
-        // Public shows every solution to anyone: asked once more, inline.
-        confirmPublic = true;
-        draw();
-      })
+      segmented("Repo visibility", "Make the repo private or public", [[true, "Private"], [false, "Public"]], state.private !== false, (isPrivate) =>
+        act({ type: "lc-tutor:github-visibility", private: isPrivate }, "Could not change the repo's visibility.")
+      )
     );
     controls.appendChild(
       segmented("What to commit", "Auto-commit only accepted submissions or all submissions", [["accepted", "Accepted"], ["all", "All"]], state.mode, (mode) =>
@@ -280,28 +272,6 @@ function startGitHubCard() {
     if (!state.bulk) sync.disabled = busy || !state.unsynced;
     controls.appendChild(sync);
     body.appendChild(controls);
-    if (confirmPublic && state.private !== false) body.appendChild(publicQuestion());
-  }
-
-  // Making the repo public, asked once more before GitHub is told.
-  function publicQuestion() {
-    const box = el("div", "gh-confirm");
-    box.setAttribute("role", "alertdialog");
-    box.setAttribute("aria-label", "Make the repo public?");
-    box.appendChild(el("p", "hint", `Anyone will be able to see ${state.repo} and every solution in it.`));
-    const row = el("div", "gh-row");
-    const yes = button("Make public", { danger: true, onClick: () => {
-      confirmPublic = false;
-      act({ type: "lc-tutor:github-visibility", private: false }, "Could not change the repo's visibility.");
-    } });
-    const no = button("Keep private", { onClick: () => {
-      confirmPublic = false;
-      draw();
-    } });
-    row.append(yes, no);
-    box.appendChild(row);
-    queueMicrotask(() => no.focus());
-    return box;
   }
 
   // One field for every choice: the list's first option creates a new repo
@@ -626,7 +596,6 @@ function startGitHubCard() {
     repos = null;
     combo = null;
     note = null;
-    confirmPublic = false;
     refresh();
   }
 

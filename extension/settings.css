@@ -173,10 +173,6 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 .btn.primary { background: var(--green); border-color: transparent; color: #fff; }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--green); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-/* Actions that remove something or expose it: Make public, Reset, Disconnect, Remove. */
-.btn.danger { background: var(--red); border-color: transparent; color: #fff; }
-.btn.danger:hover:not(:disabled) { filter: brightness(1.06); background: var(--red); }
-.linkbtn.danger { color: var(--red); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .actions { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; }
@@ -290,7 +286,6 @@ form[data-disabled] .card:not(#helper-card):not(#model-card):not(#advanced-card)
 .iconbtn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .iconbtn:hover:not(:disabled) { background: var(--fill); color: var(--text); }
 .iconbtn:disabled { opacity: 0.35; cursor: not-allowed; }
-.iconbtn.danger, .iconbtn.danger:hover:not(:disabled) { color: var(--red); }
 .add-profile { margin-top: 12px; }
 .add-profile[data-open="true"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .add-profile .field { min-width: 0; }
@@ -390,8 +385,6 @@ html { scrollbar-gutter: stable; }
    button has one width for both of its labels so nothing moves. */
 .gh-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .gh-field-error { margin: 6px 0 0; }
-.gh-confirm { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 8px; }
-.gh-confirm .hint { margin: 0; }
 .gh-seg { position: relative; grid-auto-columns: 72px; }
 .gh-seg .prompt-tab { padding: 0; }
 .gh-sync { width: 108px; padding: 0; flex: none; }

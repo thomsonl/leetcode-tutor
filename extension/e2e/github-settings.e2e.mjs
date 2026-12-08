@@ -5,8 +5,8 @@
 // Proves: the device-code screen says what to do with the code and counts
 // down one second at a time; Use on a repo MyLeet cannot reach says why the
 // install page opened; Create with a taken name shows the error under the
-// field, closes the list and keeps Create ready; making the repo public is
-// asked once more inline (and Keep private sends nothing); Sync all says why
+// field, closes the list and keeps Create ready; Public and Private switch
+// the repo at once; Sync all says why
 // it could not start; a failed commit says why and when it is retried.
 //
 // Run with:  node extension/e2e/github-settings.e2e.mjs
@@ -162,31 +162,22 @@ try {
     await page.eval(`document.getElementById('github-repo').blur()`);
   });
 
-  await scenario('making the repo public is asked once more, and Keep private sends nothing', async () => {
+  await scenario('Public and Private switch the repo at once, with no second question', async () => {
     await openList();
     await choose('student/leetcode');
     await page.click('.gh-go');
     await page.waitFor(`[...document.querySelectorAll('.gh-seg .prompt-tab')].length === 4`, { what: 'the repo controls' });
     const pressed = () => page.eval(`[...document.querySelectorAll('.gh-seg')][0].querySelector('[aria-pressed="true"]').textContent`);
-    const patches = async () => (await requests()).filter((r) => r.method === 'PATCH').length;
+    const patchBodies = async () => (await requests()).filter((r) => r.method === 'PATCH').map((r) => r.body.private);
     check((await pressed()) === 'Private', 'not private to start with');
     await page.eval(`[...document.querySelectorAll('.gh-seg')][0].querySelectorAll('.prompt-tab')[1].click()`);
-    await page.waitFor(`document.querySelector('.gh-confirm')`, { what: 'the question' });
-    check((await patches()) === 0, 'GitHub was told before the answer');
-    // Nothing changed yet, so the switch still says Private while it asks.
-    check((await pressed()) === 'Private', `the switch showed ${await pressed()} before the answer`);
-    check((await page.eval(`getComputedStyle([...document.querySelectorAll('.gh-seg')][0]).getPropertyValue('--i').trim()`)) === '0', 'the highlight moved to Public before the answer');
-    await shot('gh-public-confirm');
-    await page.eval(`[...document.querySelectorAll('.gh-confirm button')].find((b) => b.textContent === 'Keep private').click()`);
-    check(!(await page.eval(`Boolean(document.querySelector('.gh-confirm'))`)), 'the question stayed');
-    check((await pressed()) === 'Private', 'the switch did not go back');
-    check((await patches()) === 0, 'Keep private sent a change');
-    await page.eval(`[...document.querySelectorAll('.gh-seg')][0].querySelectorAll('.prompt-tab')[1].click()`);
-    await page.waitFor(`document.querySelector('.gh-confirm')`, { what: 'the question again' });
-    await page.eval(`[...document.querySelectorAll('.gh-confirm button')].find((b) => b.textContent === 'Make public').click()`);
-    await page.waitFor(`!document.querySelector('.gh-confirm') && [...document.querySelectorAll('.gh-seg')][0].querySelector('[aria-pressed="true"]').textContent === 'Public'`, { what: 'public' });
-    const patch = (await requests()).find((r) => r.method === 'PATCH');
-    check(patch && patch.body.private === false, JSON.stringify(patch));
+    await page.waitFor(`[...document.querySelectorAll('.gh-seg')][0].querySelector('[aria-pressed="true"]').textContent === 'Public'`, { what: 'public' });
+    check(!(await page.eval(`Boolean(document.querySelector('[role="alertdialog"]'))`)), 'a question was shown');
+    check(JSON.stringify(await patchBodies()) === '[false]', `GitHub was told once: ${JSON.stringify(await patchBodies())}`);
+    await shot('gh-public');
+    await page.eval(`[...document.querySelectorAll('.gh-seg')][0].querySelectorAll('.prompt-tab')[0].click()`);
+    await page.waitFor(`[...document.querySelectorAll('.gh-seg')][0].querySelector('[aria-pressed="true"]').textContent === 'Private'`, { what: 'private again' });
+    check(JSON.stringify(await patchBodies()) === '[false,true]', `and back: ${JSON.stringify(await patchBodies())}`);
   });
 
   await scenario('Sync all says why it could not start', async () => {
