@@ -100,6 +100,12 @@ if (!keepCopy) {
     const target = path.join(dirs.ext, file);
     fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replaceAll('http://localhost:8135', `http://localhost:${relayPort}`));
   }
+  // Chrome keeps the extension's background worker code across launches while
+  // the version number stays the same, so a fresh copy would still run the
+  // old worker (seen live: Settings showed a prompt the checkout no longer
+  // had). Dropping the profile's worker and code caches makes it load the
+  // copy; sign-ins and extension storage live elsewhere and stay.
+  for (const cache of ['Service Worker', 'Code Cache']) fs.rmSync(path.join(dirs.profile, 'Default', cache), { recursive: true, force: true });
 }
 
 const env = {
