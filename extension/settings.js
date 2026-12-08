@@ -915,7 +915,7 @@ import { PROVIDERS } from "./shared/providers.js";
       const line = h("div", { class: "keyline" }, h("span", { text: source }));
       if (runtime === "extension" || info.keySource === "saved") {
         line.appendChild(h("button", { type: "button", class: "linkbtn", text: "Replace", onclick: () => { setAction("replace"); $(`${id}-apiKey`).focus(); } }));
-        line.appendChild(h("button", { type: "button", class: "linkbtn", text: "Remove", onclick: () => { setAction("remove"); saveSoon(0); } }));
+        line.appendChild(h("button", { type: "button", class: "linkbtn danger", text: "Remove", onclick: () => { setAction("remove"); saveSoon(0); } }));
       }
       wrap.appendChild(line);
     } else if (action === "remove") {
@@ -1506,8 +1506,8 @@ import { PROVIDERS } from "./shared/providers.js";
   }
 
   // `paths` are the icon's path data (Feather icons, MIT), drawn as strokes.
-  function iconButton(id, label, paths, onclick, disabled = false) {
-    const button = h("button", { type: "button", class: "iconbtn", id, "aria-label": label, title: label, disabled, onclick });
+  function iconButton(id, label, paths, onclick, disabled = false, extraClass = "") {
+    const button = h("button", { type: "button", class: extraClass ? `iconbtn ${extraClass}` : "iconbtn", id, "aria-label": label, title: label, disabled, onclick });
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
     for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) {
@@ -1593,7 +1593,7 @@ import { PROVIDERS } from "./shared/providers.js";
           input.focus();
           input.select();
         }),
-        iconButton(`profile-${profile.id}-remove`, `Remove ${name}`, ["M18 6L6 18", "M6 6l12 12"], () => removeProfile(profile.id))
+        iconButton(`profile-${profile.id}-remove`, `Remove ${name}`, ["M18 6L6 18", "M6 6l12 12"], () => removeProfile(profile.id), false, "danger")
       );
     }
     // While renaming the grip cannot be used, but it keeps its place so the
@@ -2440,7 +2440,7 @@ import { PROVIDERS } from "./shared/providers.js";
       h(
         "div",
         { class: "actions" },
-        h("button", { type: "button", id: "prompt-reset-confirm", class: "btn", text: "Reset", onclick: () => {
+        h("button", { type: "button", id: "prompt-reset-confirm", class: "btn danger", text: "Reset", onclick: () => {
           confirmBox.replaceWith(actions);
           savePrompt(mode, true);
         } }),

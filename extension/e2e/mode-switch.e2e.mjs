@@ -373,7 +373,7 @@ try {
     check((await stored()).prompts.tutor !== null, 'nothing was saved');
     await settings.eval(`document.getElementById('prompt-reset').click()`);
     // Reset throws work away, so it is a plain button like Remove and Disconnect, never the green one.
-    check(await settings.eval(`!document.getElementById('prompt-reset-confirm').classList.contains('primary')`), 'Reset is styled as the main action');
+    check(await settings.eval(`document.getElementById('prompt-reset-confirm').classList.contains('danger') && !document.getElementById('prompt-reset-confirm').classList.contains('primary')`), 'Reset is red, never the green main action');
     await settings.eval(`document.getElementById('prompt-confirm').scrollIntoView({ block: 'center' })`);
     await settings.screenshot(path.join(shots, 'settings-prompt-reset-ask.png'), { width: 1100, height: 900 });
     await settings.eval(`document.getElementById('prompt-reset-confirm').click()`);

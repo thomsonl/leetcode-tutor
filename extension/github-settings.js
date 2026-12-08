@@ -52,8 +52,8 @@ function startGitHubCard() {
     return node;
   }
 
-  function button(label, { primary = false, onClick } = {}) {
-    const b = el("button", primary ? "btn primary" : "btn", label);
+  function button(label, { primary = false, danger = false, onClick } = {}) {
+    const b = el("button", danger ? "btn danger" : primary ? "btn primary" : "btn", label);
     b.type = "button";
     if (onClick) b.addEventListener("click", onClick);
     return b;
@@ -249,7 +249,7 @@ function startGitHubCard() {
     if (state.login) text.appendChild(outLink(`github.com/${state.login}`, `https://github.com/${encodeURIComponent(state.login)}`));
     who.appendChild(text);
     account.appendChild(who);
-    account.appendChild(button("Disconnect", { onClick: disconnect }));
+    account.appendChild(button("Disconnect", { danger: true, onClick: disconnect }));
     body.appendChild(account);
 
     body.appendChild(repoPicker());
@@ -290,7 +290,7 @@ function startGitHubCard() {
     box.setAttribute("aria-label", "Make the repo public?");
     box.appendChild(el("p", "hint", `Anyone will be able to see ${state.repo} and every solution in it.`));
     const row = el("div", "gh-row");
-    const yes = button("Make public", { primary: true, onClick: () => {
+    const yes = button("Make public", { danger: true, onClick: () => {
       confirmPublic = false;
       act({ type: "lc-tutor:github-visibility", private: false }, "Could not change the repo's visibility.");
     } });
