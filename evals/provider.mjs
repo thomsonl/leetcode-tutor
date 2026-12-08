@@ -3,7 +3,8 @@
 // guard, the way the extension and the companion do.
 //
 // config: { backend: 'ollama' | 'claude' | 'codex', model, guard: true|false,
-//           url (ollama), think, prompts: { tutor, interviewer } (prompt under test) }
+//           url (ollama), think, prompts: { tutor, interviewer } (prompt under test),
+//           promptModule: path of another copy of tutor-prompt.js (a whole prompt version) }
 // vars:   { turns (JSON string array), forbidden (JSON string array), mode, context, code, id }
 
 import { spawnSync } from 'node:child_process';
@@ -57,7 +58,8 @@ export default class TutorProvider {
     const code = context.vars.code || null;
     const turns = JSON.parse(context.vars.turns);
     const chat = makeChat(this.config);
-    const conversation = [{ role: 'system', content: systemMessageFor(mode, this.config.prompts || null) }];
+    const messageFor = this.config.promptModule ? (await import(this.config.promptModule)).systemMessageFor : systemMessageFor;
+    const conversation = [{ role: 'system', content: messageFor(mode, this.config.prompts || null) }];
     const guard = this.config.guard ? createReplyGuard() : null;
     const guardLog = [];
     let reasks = 0;
