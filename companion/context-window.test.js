@@ -286,7 +286,9 @@ test('auto mode probes the server: an Ollama on any address gets the native API 
       native.push(body);
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
       res.write(JSON.stringify({ message: { content: `Reply ${native.length}.` } }) + '\n');
-      res.end(JSON.stringify({ message: { content: '' }, done: true, done_reason: 'stop', prompt_eval_count: 1100 }) + '\n');
+      // An honest server reports the whole prompt it was sent, so a longer
+      // system prompt never makes this stub look like it truncated one.
+      res.end(JSON.stringify({ message: { content: '' }, done: true, done_reason: 'stop', prompt_eval_count: estimate(body.messages) }) + '\n');
     },
     'POST /v1/chat/completions': (body, req, res) => {
       compat.push(body);
