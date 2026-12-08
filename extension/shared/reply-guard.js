@@ -122,6 +122,17 @@ const TECHNIQUES = [
 
 // The groups that are one specific data structure (as opposed to a method).
 const CONCRETE_STRUCTURES = ['hash-map', 'hash-set', 'heap', 'stack', 'queue', 'trie', 'union-find', 'tree-index'];
+// A named method and the groups its plain definition uses: dynamic
+// programming remembers subproblem results recursively, a sliding window is
+// two pointers, backtracking is a recursive search, Dijkstra pops a heap.
+// Never DFS to a stack or iteration: "rewrite it with an explicit stack" is
+// the unasked alternative for a recursive solution.
+const DEFINED_WITH = [
+  ['dynamic-programming', ['remembering', 'recursion']],
+  ['sliding-window', ['two-pointers']],
+  ['backtracking', ['recursion', 'dfs']],
+  ['graph-search', ['heap', 'queue']],
+];
 
 // Whether `code` calls a function it defines from inside (recursion), which
 // makes DFS and recursion the student's own ideas.
@@ -167,7 +178,8 @@ export function namedTechniques({ prose: rawProse = '', code = '' } = {}) {
   // sentence to the guard and became the fallback.
   if (CONCRETE_STRUCTURES.some((id) => named.has(id))) named.add('data-structure');
   if (named.has('hash-map') || named.has('hash-set')) named.add('lookup');
-  if (named.has('dynamic-programming')) named.add('remembering');
+  // Likewise for a method whose definition needs another group's words.
+  for (const [id, implied] of DEFINED_WITH) if (named.has(id)) implied.forEach((other) => named.add(other));
   return named;
 }
 

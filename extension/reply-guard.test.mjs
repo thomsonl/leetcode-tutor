@@ -397,6 +397,23 @@ test('a concept question about a structure the student named gets its answer', a
   assert.equal((await run(fakeBackend([heap]), createReplyGuard(), { text: 'What is a heap?', code: twoSum })).shown, heap);
 });
 
+test('a concept question about a named method may use the words that define it', async () => {
+  const cases = [
+    ['What is dynamic programming?', 'Dynamic programming solves a problem by breaking it into overlapping subproblems and remembering their results, often with recursion and memoization.'],
+    ['What is a sliding window?', 'A sliding window keeps two pointers that bound a range and moves them forward, updating what is inside as it goes.'],
+    ['What is backtracking?', 'Backtracking is a recursive search that builds a candidate step by step and undoes a step when it cannot lead to a solution.'],
+    ["How does Dijkstra's algorithm work?", "Dijkstra's algorithm repeatedly takes the closest unvisited node from a min-heap and relaxes its edges."],
+  ];
+  for (const [question, answer] of cases) {
+    // eslint-disable-next-line no-await-in-loop
+    const { shown } = await run(fakeBackend([answer]), createReplyGuard(), { text: question, code: twoSum });
+    assert.equal(shown, answer, question);
+  }
+  // Talking about DFS never makes "an explicit stack" (the iterative rewrite) named.
+  assert.ok(!namedTechniques({ prose: 'What is DFS?' }).has('stack'));
+  assert.ok(!namedTechniques({ prose: 'What is DFS?' }).has('iterative'));
+});
+
 test('explaining a named hash map still never ties it to the complement or another unnamed idea', async () => {
   const reply = 'A hash map stores key-value pairs with fast lookups. Here you could look up each complement as you go. A heap is different.';
   const { shown } = await run(fakeBackend([reply]), createReplyGuard(), { text: 'What is a hash map?', code: twoSum });
