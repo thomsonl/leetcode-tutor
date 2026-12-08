@@ -21,12 +21,13 @@ test('the store name is the chosen one and fits both stores', () => {
   assert.ok(source.name.length <= 50, source.name);
 });
 
-test('chrome build drops background.scripts and keeps the rest', () => {
+test('chrome build drops background.scripts, sets the minimum Chrome version and keeps the rest', () => {
   const out = build({ browser: 'chrome', out: join(tmp, 'chrome') });
   const m = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'));
   assert.equal('scripts' in m.background, false);
   assert.equal(m.background.service_worker, source.background.service_worker);
-  const { background: _a, ...rest } = m;
+  assert.equal(m.minimum_chrome_version, '116');
+  const { background: _a, minimum_chrome_version: _v, ...rest } = m;
   const { background: _b, ...srcRest } = source;
   assert.deepEqual(rest, srcRest);
 });

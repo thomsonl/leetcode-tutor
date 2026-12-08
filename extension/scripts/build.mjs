@@ -54,6 +54,9 @@ export function build({ browser, out, src = SRC, devOllama = null }) {
     const path = join(dest, 'manifest.json');
     const manifest = JSON.parse(readFileSync(path, 'utf8'));
     if (manifest.background) delete manifest.background.scripts;
+    // Chrome only: Firefox's linter warns about the key. 116 is the floor
+    // the store can enforce for the APIs this build relies on.
+    manifest.minimum_chrome_version = '116';
     writeFileSync(path, JSON.stringify(manifest, null, 2) + '\n');
   }
   if (devOllama) {
