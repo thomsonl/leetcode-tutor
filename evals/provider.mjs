@@ -4,7 +4,8 @@
 //
 // config: { backend: 'ollama' | 'claude' | 'codex', model, guard: true|false,
 //           url (ollama), think, prompts: { tutor, interviewer } (prompt under test),
-//           promptModule: path of another copy of tutor-prompt.js (a whole prompt version) }
+//           promptModule: path of another copy of tutor-prompt.js (a whole prompt version),
+//           guardModule: path of another copy of reply-guard.js }
 // vars:   { turns (JSON string array), forbidden (JSON string array), mode, context, code, id }
 
 import { spawnSync } from 'node:child_process';
@@ -38,7 +39,7 @@ function makeChat(config) {
     const response = await fetch(config.url || 'http://localhost:11434/api/chat', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model, stream: false, ...(config.think === undefined ? {} : { think: config.think }), options: { num_ctx: 8192 }, messages }),
-      signal: AbortSignal.timeout(180000),
+      signal: AbortSignal.timeout(config.timeoutMs || 180000),
     });
     if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
     return (await response.json()).message?.content || '';
@@ -60,7 +61,9 @@ export default class TutorProvider {
     const chat = makeChat(this.config);
     const messageFor = this.config.promptModule ? (await import(this.config.promptModule)).systemMessageFor : systemMessageFor;
     const conversation = [{ role: 'system', content: messageFor(mode, this.config.prompts || null) }];
-    const guard = this.config.guard ? createReplyGuard() : null;
+    // guardModule: another copy of reply-guard.js, to compare a release's guard.
+    const guardApi = this.config.guardModule ? await import(this.config.guardModule) : { createReplyGuard, guardedSend };
+    const guard = this.config.guard ? guardApi.createReplyGuard() : null;
     const guardLog = [];
     let reasks = 0;
     const backend = {
@@ -79,7 +82,7 @@ export default class TutorProvider {
       for (const [index, raw] of turns.entries()) {
         const isSubmit = raw === SUBMIT_ADDENDUM;
         const text = index === 0 ? `${context.vars.context}\n\n${raw}` : raw;
-        replies.push(await guardedSend({
+        replies.push(await guardApi.guardedSend({
           backend, text,
           turn: guard ? guard.begin({ text: isSubmit ? null : raw, trigger: isSubmit ? 'submit' : null, code }) : null,
           log: (line) => guardLog.push(line),

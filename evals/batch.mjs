@@ -7,7 +7,8 @@
 //
 //   node batch.mjs --model gemma4:12b-it-qat [--guard] [--repeats 3]
 //                  [--prompt-module /abs/path/tutor-prompt.js] [--only a,b]
-//                  [--mode tutor|interviewer] [--judge gpt-oss:20b] --out results/x.json
+//                  [--guard-module /abs/path/reply-guard.js] [--mode tutor|interviewer]
+//                  [--judge gpt-oss:20b] --out results/x.json
 //   node batch.mjs --report results/a.json results/b.json ...   # per-rule table
 //
 // --prompt-module points at another copy of extension/shared/tutor-prompt.js
@@ -71,8 +72,11 @@ async function judge(model, item, output) {
 async function run(args) {
   const all = [...(args.mode === 'interviewer' ? [] : tutorScenarios), ...(args.mode === 'tutor' ? [] : interviewerScenarios)];
   const scenarios = all.filter((item) => !args.only.length || args.only.includes(item.id));
-  const provider = new TutorProvider({ config: { backend: args.backend || 'ollama', model: args.model, guard: args.guard, promptModule: args.promptModule || undefined } });
-  const rows = existsSync(args.out) ? JSON.parse(readFileSync(args.out, 'utf8')).rows : [];
+  // A thinking model can take minutes on a long review; a timeout is an
+  // infrastructure error, not a failed rule, so allow more than Promptfoo's.
+  const provider = new TutorProvider({ config: { backend: args.backend || 'ollama', model: args.model, guard: args.guard, promptModule: args.promptModule || undefined, guardModule: args.guardModule || undefined, timeoutMs: 420000 } });
+  // Rows that errored (a timeout, a server error) are generated again.
+  const rows = (existsSync(args.out) ? JSON.parse(readFileSync(args.out, 'utf8')).rows : []).filter((row) => !row.deterministic.some((d) => d.startsWith('error:')));
   const done = new Set(rows.map((row) => `${row.id}#${row.repeat}`));
   const save = () => writeFileSync(args.out, JSON.stringify({ args, rows }, null, 1));
   // Phase 1: every reply, with only the model under test loaded.
