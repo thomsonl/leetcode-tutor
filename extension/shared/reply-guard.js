@@ -111,7 +111,8 @@ const TECHNIQUES = [
   { id: 'backtracking', terms: /\bbacktrack\w*\b/i, signals: null },
   { id: 'bits', terms: /\bbit\s*(?:manipulation|mask|masks|masking|wise)\b|\bbitmasks?\b|\bxor\b/i, signals: /\^|<<|>>|\bxor\b/i },
   { id: 'sorting', terms: /\bsort(?:ing)?\s+(?:the|it|them|your|both|first|array|list|input|numbers|values)\b|\bsorted\s+order\b|\bafter\s+sorting\b/i, signals: /\bsort\s*\(|\bsorted\s*\(|\.sort\b|\bArrays\.sort\b/i },
-  { id: 'data-structure', terms: /\bdata[\s-]+structures?\b/i, signals: null },
+  // "No extra data structures" (why their space is O(1)) is not a hint.
+  { id: 'data-structure', terms: /(?<!\b(?:no|any|without(?:\s+an?|\s+any)?)(?:\s+(?:additional|extra|other|auxiliary|new))?\s+)\bdata[\s-]+structures?\b/i, signals: null },
   { id: 'lookup', terms: /\blook(?:ing)?[\s-]*ups?\b|\bconstant[\s-]+time\b/i, signals: /\bdict\s*\(|\bdefaultdict\b|=\s*\{\s*\}|\bHashMap\b|\bunordered_map\b|\bnew\s+Map\b|\bMap\s*</ },
   // "Look up the complement" is the Two Sum answer itself, so it stays a leak
   // even once the student has named a hash map and lookups are fine to explain.

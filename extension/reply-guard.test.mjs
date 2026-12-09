@@ -428,6 +428,16 @@ test('a concept question about a named method may use the words that define it',
   assert.ok(!namedTechniques({ prose: 'What is DFS?' }).has('iterative'));
 });
 
+// gemma4:12b's Submit reviews explain O(1) space with "no additional data
+// structures are used", and the guard dropped that sentence every time.
+test('saying the code uses no extra data structure is not naming one', async () => {
+  const review = 'The time is O(n^2). The space is O(1) because no additional data structures are used. It does not use any extra data structure. A better bound exists.';
+  const { shown } = await run(fakeBackend([review]), createReplyGuard(), { text: null, trigger: 'submit', code: twoSum });
+  assert.equal(shown, review);
+  const leak = 'The space is O(1). A data structure could remember earlier values. A better bound exists.';
+  assert.equal((await run(fakeBackend([leak]), createReplyGuard(), { text: null, trigger: 'submit', code: twoSum })).shown.trim(), 'The space is O(1). A better bound exists.');
+});
+
 test('explaining a named hash map still never ties it to the complement or another unnamed idea', async () => {
   const reply = 'A hash map stores key-value pairs with fast lookups. Here you could look up each complement as you go. A heap is different.';
   const { shown } = await run(fakeBackend([reply]), createReplyGuard(), { text: 'What is a hash map?', code: twoSum });
