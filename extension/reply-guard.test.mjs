@@ -181,6 +181,7 @@ test('checkHeld flags each first-hint rule', () => {
   assert.deepEqual(rules('What does your inner loop compare on each pass?'), []);
   assert.deepEqual(rules('Which data could a dictionary look up as you scan?'), ['technique']);
   assert.deepEqual(rules('Could this run in O(n) time?'), ['complexity']);
+  assert.deepEqual(rules('Before we look at hints, what is the time and space complexity of this approach?'), ['complexity']);
   assert.deepEqual(rules('What happens if no two numbers add up to the target?'), ['edge-case']);
   assert.deepEqual(rules('Look:\n```\nfor j in range(i + 1, n):\n    pass\n```'), ['fence']);
   assert.ok(rules('x'.repeat(FIRST_HINT_MAX_CHARS + 1)).includes('length'));
