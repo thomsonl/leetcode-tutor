@@ -978,18 +978,18 @@ async function ask(message) {
   }
 }
 
-// "Sync from LeetCode": the worker asks an open LeetCode problem tab (which
-// is signed in) for every problem the account has accepted and adds the ones
-// not marked here. It never removes one.
+// "Sync from LeetCode": the worker asks a LeetCode problem tab (an open one,
+// or one it opens in the background and closes again) for every problem the
+// account has accepted and adds the ones not marked here. It never removes one.
 function syncText(answer) {
   if (!answer || typeof answer !== 'object') return 'Could not sync. Reload this page and try again.';
   if (answer.ok) {
     if (!answer.added) return `Up to date: ${plural(answer.total, 'problem')} solved on LeetCode.`;
     return `Added ${plural(answer.added, 'problem')} from LeetCode (${answer.total.toLocaleString()} solved there).`;
   }
-  if (answer.reason === 'no-tab') return 'Open any LeetCode problem page, then sync again.';
-  if (answer.reason === 'signed-out') return 'Sign in to LeetCode in that tab, then sync again.';
-  return 'LeetCode did not answer. Reload its tab and try again.';
+  if (answer.reason === 'no-tab') return 'Could not open LeetCode. Check your connection, then sync again.';
+  if (answer.reason === 'signed-out') return 'Sign in to LeetCode, then sync again.';
+  return 'LeetCode did not answer. Try again in a moment.';
 }
 
 // The sync button and its result live in the summary, which is redrawn

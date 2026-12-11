@@ -3,11 +3,13 @@
 // browser itself (CDP Fetch fulfils it with panel-fixture.html) and so is
 // LeetCode's /graphql/ problem list, scripted per scenario.
 //
-// Proves: with no LeetCode tab open the button says to open one; opening a
-// problem page syncs on its own once (the worker is asked whether one is
-// due); the button adds only what is missing and keeps hand marks and
-// detected solves; a signed-out tab is reported; a second page load inside
-// 12 hours does not sync again; the tab order is Progress then Settings.
+// Proves: opening a problem page syncs on its own once (the worker is asked
+// whether one is due); the button adds only what is missing and keeps hand
+// marks and detected solves; a signed-out tab is reported; a second page load
+// inside 12 hours does not sync again; with no LeetCode tab open the button
+// opens one in the background (served the same way through serveNewTabs),
+// syncs once and closes it, signed in or not; the tab order is Progress then
+// Settings.
 //
 // Run with:  node extension/e2e/sync.e2e.mjs
 
@@ -65,54 +67,52 @@ try {
     check(tabs === 'Problem Sets,Companies,Settings,Changelog', tabs);
   });
 
-  await scenario('with no LeetCode tab open the button says to open one', async () => {
-    const text = await sync();
-    check(/Open any LeetCode problem page/.test(text), text);
-    const state = await buttonState();
-    check(state.result === 'fail' && isColour(state.bg, 'red'), `red button: ${JSON.stringify(state)}`);
-    check(/Open any LeetCode problem page/.test(state.beside) && state.besideRed, `the reason shows beside the button: ${JSON.stringify(state)}`);
-    check(!(await stored()).solvedProblems, 'nothing is stored');
-  });
+  // LeetCode as the scenarios script it: one paused request answered through
+  // `send`, for a tab opened here or one the extension opened itself.
+  const answerLeetCode = async (p, send) => {
+    const url = new URL(p.request.url);
+    if (url.pathname === '/graphql/') {
+      const { query, variables } = JSON.parse(p.request.postData);
+      // The login-only check the Progress tab uses to colour its button.
+      if (/lcTutorLogin/.test(query)) {
+        loginCalls.push(account.signedIn);
+        await send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ data: { userStatus: { isSignedIn: account.signedIn } } })).toString('base64') });
+        return;
+      }
+      // LeetCode rejects an inline enum string (status: "AC"): it must be a typed variable.
+      if (/status:\s*"/.test(query) || !/\$filters: QuestionListFilterInput/.test(query) || variables.filters.status !== 'AC') {
+        await send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 400, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from('{"errors":[{"message":"invalid filters"}]}').toString('base64') });
+        return;
+      }
+      graphqlCalls.push(variables.skip);
+      // Signed out, the real LeetCode answers isSignedIn false with an empty list.
+      const shown = account.signedIn ? account.slugs : [];
+      const questions = shown.slice(variables.skip, variables.skip + variables.limit).map((titleSlug) => ({ titleSlug, status: 'ac' }));
+      const data = { userStatus: { isSignedIn: account.signedIn }, problemsetQuestionList: { total: shown.length, questions } };
+      await send('Fetch.fulfillRequest', {
+        requestId: p.requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+        body: Buffer.from(JSON.stringify({ data })).toString('base64'),
+      });
+      return;
+    }
+    const isPage = url.pathname.startsWith('/problems/');
+    await send('Fetch.fulfillRequest', {
+      requestId: p.requestId,
+      responseCode: isPage ? 200 : 404,
+      responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
+      body: Buffer.from(isPage ? fixture : '').toString('base64'),
+    });
+  };
+  // Tabs the extension opens for a sync get the same LeetCode.
+  const background = await browser.serveNewTabs({ open: (url) => url.startsWith('https://leetcode.com/'), urlPattern: 'https://leetcode.com/*' }, answerLeetCode);
+  const leetcodePages = async () => (await browser.listTargets()).filter((t) => t.type === 'page' && t.url.startsWith('https://leetcode.com/'));
 
   const openProblem = async (slug) => {
     const tab = await browser.openPage('about:blank');
     await tab.send('Fetch.enable', { patterns: [{ urlPattern: 'https://leetcode.com/*' }] });
-    tab.on('Fetch.requestPaused', async (p) => {
-      const url = new URL(p.request.url);
-      if (url.pathname === '/graphql/') {
-        const { query, variables } = JSON.parse(p.request.postData);
-        // The login-only check the Progress tab uses to colour its button.
-        if (/lcTutorLogin/.test(query)) {
-          loginCalls.push(account.signedIn);
-          await tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ data: { userStatus: { isSignedIn: account.signedIn } } })).toString('base64') });
-          return;
-        }
-        // LeetCode rejects an inline enum string (status: "AC"): it must be a typed variable.
-        if (/status:\s*"/.test(query) || !/\$filters: QuestionListFilterInput/.test(query) || variables.filters.status !== 'AC') {
-          await tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 400, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from('{"errors":[{"message":"invalid filters"}]}').toString('base64') });
-          return;
-        }
-        graphqlCalls.push(variables.skip);
-        // Signed out, the real LeetCode answers isSignedIn false with an empty list.
-        const shown = account.signedIn ? account.slugs : [];
-        const questions = shown.slice(variables.skip, variables.skip + variables.limit).map((titleSlug) => ({ titleSlug, status: 'ac' }));
-        const data = { userStatus: { isSignedIn: account.signedIn }, problemsetQuestionList: { total: shown.length, questions } };
-        await tab.send('Fetch.fulfillRequest', {
-          requestId: p.requestId,
-          responseCode: 200,
-          responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
-          body: Buffer.from(JSON.stringify({ data })).toString('base64'),
-        });
-        return;
-      }
-      const isPage = url.pathname.startsWith('/problems/');
-      await tab.send('Fetch.fulfillRequest', {
-        requestId: p.requestId,
-        responseCode: isPage ? 200 : 404,
-        responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
-        body: Buffer.from(isPage ? fixture : '').toString('base64'),
-      });
-    });
+    tab.on('Fetch.requestPaused', (p) => answerLeetCode(p, (method, params) => tab.send(method, params)));
     await tab.send('Page.navigate', { url: `https://leetcode.com/problems/${slug}/description/` });
     await tab.waitFor(`document.readyState === 'complete'`, { what: `the ${slug} page` });
     return tab;
@@ -191,6 +191,39 @@ try {
     await tab.waitFor(`document.readyState === 'complete'`, { what: 'the reload' });
     await new Promise((r) => setTimeout(r, 800));
     check(graphqlCalls.length === before, `${graphqlCalls.length - before} new calls`);
+  });
+
+  // From here no LeetCode tab is open: Sync opens one out of sight.
+  await tab.send('Page.close').catch(() => {});
+  for (let i = 0; i < 40 && (await leetcodePages()).length; i += 1) await new Promise((r) => setTimeout(r, 100));
+
+  await scenario('with no LeetCode tab open, Sync opens one in the background, syncs once and closes it', async () => {
+    check((await leetcodePages()).length === 0, 'the problem tab is still open');
+    account.slugs.push('from-background');
+    const before = graphqlCalls.length;
+    const focused = await options.eval(`document.hasFocus()`);
+    const text = await sync();
+    check(/Added 1 problem from LeetCode/.test(text), text);
+    check(background.opened.length === 1 && /^https:\/\/leetcode\.com\/problems\/two-sum\//.test(background.opened[0].url), JSON.stringify(background.opened));
+    check(graphqlCalls.length - before === 2, `${graphqlCalls.length - before} list requests: the tab ran the sync it was opened for, not its own as well`);
+    for (let i = 0; i < 40 && (await leetcodePages()).length; i += 1) await new Promise((r) => setTimeout(r, 100));
+    check((await leetcodePages()).length === 0, 'the background tab was not closed');
+    check(await options.eval(`document.visibilityState === 'visible' && document.hasFocus() === ${focused}`), 'the Progress tab was hidden or lost focus');
+    check((await stored()).solvedProblems['from-background'].synced === true, 'not stored');
+  });
+
+  await scenario('signed out, the background tab is closed and the button says so, until the page is back in view', async () => {
+    account.signedIn = false;
+    await options.eval(`document.getElementById('sync-btn').click()`);
+    await options.waitFor(`document.getElementById('sync-btn').dataset.login === 'out'`, { what: 'the signed-out button' });
+    check((await syncUi()).label === 'LeetCode not logged in', (await syncUi()).label);
+    for (let i = 0; i < 40 && (await leetcodePages()).length; i += 1) await new Promise((r) => setTimeout(r, 100));
+    check((await leetcodePages()).length === 0, 'the background tab was not closed');
+    check(background.opened.length === 2, `${background.opened.length} tabs opened`);
+    // Nothing open can say it is still signed out, so the button is usable again.
+    account.signedIn = true;
+    await wake();
+    await options.waitFor(`!document.getElementById('sync-btn').dataset.login`, { what: 'the button to unlock' });
   });
 } finally {
   await browser.close();

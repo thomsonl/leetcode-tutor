@@ -519,13 +519,13 @@ function startGitHubCard() {
         kind: "bad",
         text:
           reason === "no-tab"
-            ? "Open a LeetCode problem first"
+            ? "Could not open LeetCode. Check your connection"
             : reason === "signed-out"
               ? "Sign in to LeetCode first"
               : reason === "not-connected"
                 ? "Connect GitHub and pick a repo first"
                 : reason === "failed"
-                  ? "LeetCode did not answer. Reload its tab"
+                  ? "LeetCode did not answer. Try again"
                   : "Could not start. Reload this page",
       };
       setTimeout(() => {

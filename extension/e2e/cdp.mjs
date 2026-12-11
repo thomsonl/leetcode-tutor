@@ -86,7 +86,7 @@ class Page {
         if (msg.method === 'Fetch.requestPaused' && /Invalid InterceptionId/.test(err?.message)) return;
         throw err;
       };
-      if (msg.method && this.listeners.has(msg.method)) for (const fn of this.listeners.get(msg.method)) Promise.resolve(fn(msg.params)).catch(tolerate);
+      if (msg.method && this.listeners.has(msg.method)) for (const fn of this.listeners.get(msg.method)) Promise.resolve(fn(msg.params, msg.sessionId)).catch(tolerate);
       if (msg.id && this.pending.has(msg.id)) {
         const { resolve, reject } = this.pending.get(msg.id);
         this.pending.delete(msg.id);
@@ -160,10 +160,11 @@ class Page {
     });
   }
 
-  send(method, params = {}) {
+  // `sessionId`: a target attached through this connection (flat mode).
+  send(method, params = {}, sessionId = undefined) {
     if (this.closed) return Promise.reject(new Error('the page is gone'));
     const id = this.nextId++;
-    this.ws.send(JSON.stringify({ id, method, params }));
+    this.ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
     return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
   }
 
@@ -390,6 +391,48 @@ export async function launch({ extensionDir = null, port = null, env = {}, setup
       await page.send('Page.enable');
       pages.push(page);
       return page;
+    },
+    // Tabs the extension opens itself at an address `open(url)` accepts are
+    // held before they load anything, so their requests matching
+    // `urlPattern` can be answered (no network, as for a page opened here):
+    // onPaused(params, send) with send(method, params) talking to that tab.
+    // Resolves to { opened, close() }: `opened` lists each such tab's
+    // { url, targetId }.
+    async serveNewTabs({ open, urlPattern }, onPaused) {
+      const { webSocketDebuggerUrl } = await json('/json/version');
+      const ws = new WebSocket(webSocketDebuggerUrl);
+      await new Promise((resolve, reject) => {
+        ws.addEventListener('open', resolve, { once: true });
+        ws.addEventListener('error', reject, { once: true });
+      });
+      const root = new Page(ws);
+      const served = new Set();
+      const opened = [];
+      root.on('Target.attachedToTarget', async ({ sessionId, targetInfo, waitingForDebugger }) => {
+        try {
+          // Tabs already open when this started are attached too, not paused,
+          // and are not new: they keep whatever serves them.
+          if (waitingForDebugger && targetInfo.type === 'page' && open(targetInfo.url)) {
+            served.add(sessionId);
+            opened.push({ url: targetInfo.url, targetId: targetInfo.targetId });
+            await root.send('Fetch.enable', { patterns: [{ urlPattern }] }, sessionId);
+          }
+        } finally {
+          if (waitingForDebugger) await root.send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {});
+        }
+      });
+      root.on('Fetch.requestPaused', (params, sessionId) => {
+        // An answer still on its way after close() has nobody to go to.
+        const send = (method, p) =>
+          root.send(method, p, sessionId).catch((err) => {
+            if (!root.closed) throw err;
+          });
+        if (served.has(sessionId)) return onPaused(params, send);
+        return undefined;
+      });
+      await root.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'page' }] });
+      pages.push(root);
+      return { opened, close: () => root.close() };
     },
     async serviceWorkerEval(expression) {
       const targets = await json('/json/list');

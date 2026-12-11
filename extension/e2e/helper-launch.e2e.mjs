@@ -457,6 +457,45 @@ try {
     });
   });
 
+  await scenario('a LeetCode tab opened in the background for a sync is not counted, so it starts no helper', async () => {
+    // LeetCode's answer waits a moment, so the tab's panel has long connected.
+    const served = await browser.serveNewTabs({ open: (url) => url.startsWith('https://leetcode.com/'), urlPattern: 'https://leetcode.com/*' }, async (p, send) => {
+      const url = new URL(p.request.url);
+      const graphql = url.pathname === '/graphql/';
+      if (graphql) await sleep(2500);
+      const body = graphql
+        ? JSON.stringify({ data: { userStatus: { isSignedIn: true }, problemsetQuestionList: { total: 1, questions: [{ titleSlug: 'two-sum', status: 'ac' }] } } })
+        : url.pathname.startsWith('/problems/') ? fixture : '';
+      await send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: graphql ? 'application/json' : 'text/html; charset=utf-8' }], body: Buffer.from(body).toString('base64') });
+    });
+    try {
+      // No problem tab may be open, or the sync would use it.
+      if (page) {
+        await page.send('Page.close').catch(() => {});
+        page = null;
+        await sleep(500);
+      }
+      const baseline = (await second.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`)).tabs;
+      const sync = second.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:sync-now' })`);
+      let done = null;
+      sync.then((answer) => (done = answer), (err) => (done = { error: err.message }));
+      const counted = [];
+      while (!done) {
+        // eslint-disable-next-line no-await-in-loop
+        counted.push((await second.eval(`chrome.runtime.sendMessage({ type: 'lc-tutor:helper-status' })`)).tabs);
+        // eslint-disable-next-line no-await-in-loop
+        await sleep(150);
+      }
+      check(done.ok === true, `the sync: ${JSON.stringify(done)}`);
+      check(served.opened.length === 1, `tabs opened: ${JSON.stringify(served.opened)}`);
+      check(counted.length > 5 && counted.every((n) => n === baseline), `problem tabs counted while it ran: ${counted.join()} (${baseline} before)`);
+      const panels = (await browser.listTargets()).filter((t) => t.type === 'page' && t.url.startsWith('https://leetcode.com/'));
+      check(panels.length === 0, 'the background tab is still open');
+    } finally {
+      served.close();
+    }
+  });
+
   await scenario('no exceptions in the second options page', async () => {
     const errors = (second ? second.console : []).filter((l) => /exception|error/i.test(l));
     check(errors.length === 0, errors.join('\n'));
@@ -611,7 +650,9 @@ try {
     check(/Restart the browser/.test(body), body);
     await sleep(6000);
     check((await options3.eval(`window.__still`)) === 1, 'the page was reloaded');
-    check((await browser3.serviceWorkerEval('self.__reloads')) === 0, 'the worker reloaded again');
+    // Undefined means a new worker (the stub is gone with the old one), not a reload.
+    const reloads = await browser3.serviceWorkerEval('self.__reloads');
+    check(reloads === 0, reloads === undefined ? 'the worker started again during the wait (stub gone), so this run cannot tell' : `the worker reloaded again (${reloads} times)`);
     await options3.eval(`document.getElementById('helper-card').scrollIntoView({ block: 'center' })`);
     await options3.screenshot(path.join(shots, 'helper-restart-browser.png'), { width: 900, height: 1100 });
   });

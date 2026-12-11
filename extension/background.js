@@ -30,11 +30,31 @@ import { createGitHubSync, GITHUB_ORIGINS } from "./shared/github-sync.js";
 import { createNativeSetup } from "./shared/native-setup.js";
 import { registerUninstallPage } from "./shared/uninstall-page.js";
 import { createUpdateNotice } from "./shared/update-notice.js";
+import { createLeetCodeTabs } from "./shared/leetcode-tab.js";
 
 const api = typeof browser !== "undefined" ? browser : chrome;
 // Firefox asks for data collection consent (see KEY_DATA_COLLECTION).
 const DATA_CONSENT = usesDataConsent(api.runtime);
 const PANEL_PORT = "lc-tutor-panel";
+
+// Sync from LeetCode and Sync all run in a LeetCode problem tab, one opened in
+// the background when none is (shared/leetcode-tab.js). Such a tab is not one
+// the student works in, so it starts no helper until they switch to it: its
+// panel's address waits here, by tab id, until then.
+const leetcodeTabs = createLeetCodeTabs({ tabs: api.tabs });
+const backgroundPanels = new Map();
+api.tabs.onRemoved.addListener((tabId) => {
+  leetcodeTabs.forget(tabId);
+  backgroundPanels.delete(tabId);
+});
+api.tabs.onActivated.addListener(({ tabId }) => {
+  if (!leetcodeTabs.isBackground(tabId)) return;
+  leetcodeTabs.forget(tabId);
+  if (backgroundPanels.has(tabId)) {
+    launcher.tabOpened(tabId, backgroundPanels.get(tabId));
+    backgroundPanels.delete(tabId);
+  }
+});
 
 const NATIVE = { permissions: ["nativeMessaging"] };
 // How long the setup reload waits after telling the panels about it.
@@ -341,8 +361,9 @@ const github = createGitHubSync({
   fetch: (...args) => fetch(...args),
   // On Firefox the GitHub sign-in is sent only with the student's consent.
   hasAccess: () => api.permissions.contains({ origins: GITHUB_ORIGINS, ...(DATA_CONSENT ? { data_collection: KEY_DATA_COLLECTION } : {}) }),
-  // Sync all runs in an open problem tab, which is signed in to LeetCode.
-  startBulk: () => askProblemTabs({ type: "lc-tutor:github-bulk-start" }),
+  // Sync all runs in a problem tab, which is signed in to LeetCode, and goes
+  // on there after it answers.
+  startBulk: () => leetcodeTabs.run({ type: "lc-tutor:github-bulk-start" }, { hold: true }),
   // A failed commit is tried again by an alarm, which outlives the worker.
   scheduleRetry: async (minutes) => {
     if (!api.alarms) return;
@@ -360,46 +381,15 @@ if (api.alarms && api.alarms.onAlarm) {
 if (api.runtime.onStartup) api.runtime.onStartup.addListener(() => github.retry().catch(() => {}));
 const SOLVED_MESSAGES = new Set(["lc-tutor:accepted", "lc-tutor:solved-set", "lc-tutor:star-set", "lc-tutor:set-list", "lc-tutor:practice", "lc-tutor:sync-check", "lc-tutor:sync-solved"]);
 
-// Asks every tab until a LeetCode problem page (the content script) answers
-// ok. No tab permission, so tab addresses are hidden and every tab is asked.
-// Resolves to that answer, or { ok: false, reason: "no-tab" | "signed-out" | "failed" }.
-async function askProblemTabs(message) {
-  const tabs = (await api.tabs.query({})).slice(0, 200);
-  let reached = false;
-  for (const tab of tabs) {
-    let answer = null;
-    try {
-      answer = await api.tabs.sendMessage(tab.id, message);
-    } catch {
-      answer = null;
-    }
-    if (answer) reached = true;
-    if (answer && answer.ok === true) return answer;
-    if (answer && answer.reason === "signed-out") return answer;
-  }
-  return { ok: false, reason: reached ? "failed" : "no-tab" };
-}
-
+// Resolves to the merge's answer, or { ok: false, reason: "no-tab" | "signed-out" | "failed" }.
 async function syncNow() {
-  // No tab permission, so tab addresses are hidden: every tab is asked, and
-  // only a LeetCode problem page (the content script) answers.
-  const tabs = (await api.tabs.query({})).slice(0, 200);
-  let reached = false;
-  for (const tab of tabs) {
-    let answer = null;
-    try {
-      answer = await api.tabs.sendMessage(tab.id, { type: "lc-tutor:sync-fetch" });
-    } catch {
-      answer = null;
-    }
-    if (answer) reached = true;
-    if (answer && answer.ok === false && answer.reason === "signed-out") return answer;
-    if (answer && answer.ok === true && Array.isArray(answer.slugs)) {
-      const merged = await solved.mergeFromLeetCode(answer.slugs);
-      return merged.ok ? merged : { ok: false, reason: "failed" };
-    }
+  const answer = await leetcodeTabs.run({ type: "lc-tutor:sync-fetch" });
+  if (answer && answer.ok === true && Array.isArray(answer.slugs)) {
+    const merged = await solved.mergeFromLeetCode(answer.slugs);
+    return merged.ok ? merged : { ok: false, reason: "failed" };
   }
-  return { ok: false, reason: reached ? "failed" : "no-tab" };
+  if (answer && (answer.reason === "signed-out" || answer.reason === "no-tab")) return { ok: false, reason: answer.reason };
+  return { ok: false, reason: "failed" };
 }
 
 // Whether LeetCode is signed in, asked of the first problem tab that answers.
@@ -495,6 +485,11 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
     );
     return true;
   }
+  // A tab opened in the background for a sync runs that sync, not its own.
+  if (message && message.type === "lc-tutor:sync-check" && sender.tab && leetcodeTabs.isBackground(sender.tab.id)) {
+    sendResponse({ ok: false });
+    return undefined;
+  }
   if (message && SOLVED_MESSAGES.has(message.type)) {
     solved.handleMessage(message, sender).then(sendResponse, () => sendResponse({ ok: false }));
     return true;
@@ -504,7 +499,17 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Like lc-tutor:accepted: a problem page in a tab, named by its live address.
     const fromProblemTab = Boolean(sender.tab && slugFromUrl(sender.url));
     const pageSlug = fromProblemTab && isSlug(message.slug) ? message.slug : null;
-    github.handleMessage(message, { fromPage, pageSlug, fromProblemTab }).then(sendResponse, () => sendResponse({ ok: false }));
+    // A background tab running Sync all is closed once it is told the run is over.
+    const tabId = sender.tab && sender.tab.id;
+    const bulkTab = message.type === "lc-tutor:github-bulk-next" && leetcodeTabs.isBackground(tabId);
+    if (bulkTab) leetcodeTabs.touch(tabId);
+    github.handleMessage(message, { fromPage, pageSlug, fromProblemTab }).then(
+      (answer) => {
+        sendResponse(answer);
+        if (bulkTab && !(answer && answer.ok === true && answer.done !== true)) leetcodeTabs.finished(tabId);
+      },
+      () => sendResponse({ ok: false })
+    );
     return true;
   }
   // A Run or Submit makes its tab the active problem.
@@ -553,12 +558,14 @@ api.runtime.onConnect.addListener((port) => {
   });
   port.onDisconnect.addListener(() => {
     panelPorts.delete(port);
+    backgroundPanels.delete(tab.id);
     launcher.tabClosed(tab.id);
     // A quiet moment for an update that was waiting for one.
     extensionUpdater.tryApply();
   });
   panelPorts.add(port);
-  launcher.tabOpened(tab.id, tab.url || port.sender.url);
+  if (leetcodeTabs.isBackground(tab.id)) backgroundPanels.set(tab.id, tab.url || port.sender.url);
+  else launcher.tabOpened(tab.id, tab.url || port.sender.url);
   const view = launcher.view();
   if (view.wanted) {
     try {

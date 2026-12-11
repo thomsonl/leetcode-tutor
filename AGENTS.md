@@ -954,6 +954,8 @@ When updating this file, preserve this bar for all agents and keep entries conci
 
 - Sync from LeetCode (2026-11-05): a problem page's content script (`fetchSolvedSlugs` in `content.js`) pages through `questionList(filters: {status: "AC"})` on the page's own `/graphql/` with the signed-in session, 100 at a time.
   The worker (`createSolvedService.mergeFromLeetCode`, `solvedSlugs` merge in `shared/solved.js`) adds missing slugs as `{at, count: 0, synced: true}` and never removes or changes a mark; `solvedSyncedAt` holds the last time.
-  The Progress button sends `lc-tutor:sync-now`; `syncNow` in `background.js` asks every tab (tab addresses are hidden without a permission, only a problem page answers `lc-tutor:sync-fetch`), so no new permission is needed.
+  The Progress button sends `lc-tutor:sync-now`; `syncNow` in `background.js` runs `lc-tutor:sync-fetch` through `shared/leetcode-tab.js`, as GitHub's Sync all runs `lc-tutor:github-bulk-start`: every tab is asked (tab addresses are hidden without a permission, only a problem page answers), and with none open a problem page is opened unfocused (`tabs.create({ active: false })`), used and closed, never one the student switched to; Sync all's tab is held until `bulk-next` says done or 10 minutes pass without one.
+  A background tab starts no helper (its panel is not counted until the student switches to it) and runs no sync of its own; no permission is needed (Chrome has no hidden tabs, Firefox's `tabs.hide` needs one with an install warning).
+  E2E: `browser.serveNewTabs` in `cdp.mjs` holds tabs the extension opens (browser-level auto-attach, paused before loading) so the fixture can serve them; `sync`, `github-settings` and `helper-launch` use it.
   A problem page also syncs by itself on load when 12 hours have passed (`lc-tutor:sync-check`).
   A problem unmarked by hand that LeetCode still lists as solved returns at the next sync.

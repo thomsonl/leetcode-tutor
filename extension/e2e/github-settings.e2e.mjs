@@ -6,8 +6,10 @@
 // down one second at a time; Use on a repo MyLeet cannot reach says why the
 // install page opened; Create with a taken name shows the error under the
 // field, closes the list and keeps Create ready; Public and Private switch
-// the repo at once; Sync all says why
-// it could not start; a failed commit says why and when it is retried.
+// the repo at once; with no LeetCode tab open, Sync all runs in a tab it
+// opens in the background (served through serveNewTabs) and closes when the
+// run is over, or says to sign in to LeetCode; a failed commit says why and
+// when it is retried.
 //
 // Run with:  node extension/e2e/github-settings.e2e.mjs
 // Screenshots go to $MYLEET_SHOTS when set.
@@ -180,11 +182,47 @@ try {
     check(JSON.stringify(await patchBodies()) === '[false,true]', `and back: ${JSON.stringify(await patchBodies())}`);
   });
 
-  await scenario('Sync all says why it could not start', async () => {
+  // No LeetCode tab is open: Sync all runs in one the extension opens in the
+  // background, served here (no network) with LeetCode as scripted below.
+  const leetcode = { signedIn: false, asked: [] };
+  const fulfil = (send, p, body, type = 'application/json') =>
+    send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: type }], body: Buffer.from(body).toString('base64') });
+  const fixture = fs.readFileSync(path.join(here, 'panel-fixture.html'), 'utf8');
+  const background = await browser.serveNewTabs({ open: (url) => url.startsWith('https://leetcode.com/'), urlPattern: 'https://leetcode.com/*' }, async (p, send) => {
+    const url = new URL(p.request.url);
+    if (url.pathname !== '/graphql/') return fulfil(send, p, url.pathname.startsWith('/problems/') ? fixture : '', 'text/html; charset=utf-8');
+    const { query, variables } = JSON.parse(p.request.postData);
+    if (/lcTutorLogin/.test(query)) return fulfil(send, p, JSON.stringify({ data: { userStatus: { isSignedIn: leetcode.signedIn } } }));
+    if (/lcTutorSubmissions/.test(query)) {
+      leetcode.asked.push(variables.questionSlug);
+      return fulfil(send, p, JSON.stringify({ data: { questionSubmissionList: { submissions: [], hasNext: false, lastKey: null } } }));
+    }
+    return fulfil(send, p, JSON.stringify({ data: {} }));
+  });
+  const leetcodePages = async () => (await browser.listTargets()).filter((t) => t.type === 'page' && t.url.startsWith('https://leetcode.com/'));
+  const untilClosed = async () => {
+    for (let i = 0; i < 100 && (await leetcodePages()).length; i += 1) await sleep(100);
+    return (await leetcodePages()).length === 0;
+  };
+
+  await scenario('Sync all signed out of LeetCode says to sign in, and closes the tab it opened', async () => {
     await browser.serviceWorkerEval(`chrome.storage.local.set({ solvedProblems: { 'two-sum': { at: '2026-12-01T00:00:00Z', count: 1 } } })`);
     await page.waitFor(`document.querySelector('.gh-sync') && !document.querySelector('.gh-sync').disabled`, { what: 'Sync all enabled' });
     await page.click('.gh-sync');
-    await page.waitFor(`document.getElementById('github-state-sub').textContent.includes('Open a LeetCode problem first')`, { what: 'the reason' });
+    await page.waitFor(`document.getElementById('github-state-sub').textContent.includes('Sign in to LeetCode first')`, { what: 'the reason', timeout: 20000 });
+    check(background.opened.length === 1, `${background.opened.length} tabs opened`);
+    check(await untilClosed(), 'the background tab was not closed');
+  });
+
+  await scenario('Sync all with no LeetCode tab runs in a background tab and closes it when done', async () => {
+    leetcode.signedIn = true;
+    await page.waitFor(`document.querySelector('.gh-sync') && !document.querySelector('.gh-sync').disabled`, { what: 'Sync all enabled' });
+    await page.click('.gh-sync');
+    for (let i = 0; i < 150 && !leetcode.asked.length; i += 1) await sleep(100);
+    check(leetcode.asked.join() === 'two-sum', `submissions asked for: ${leetcode.asked.join()}`);
+    check(background.opened.length === 2, `${background.opened.length} tabs opened`);
+    check(await untilClosed(), 'the background tab was not closed after the run');
+    check(!(await page.eval(`document.getElementById('github-state-sub').textContent`)).includes('LeetCode'), 'a LeetCode error shows');
   });
 
   await scenario('a failed commit says why and when it is retried', async () => {
