@@ -7,19 +7,19 @@ The listing text, single purpose and permission justifications are shared with F
 
 ## Version
 
-`manifest.json` is at `1.5.0`, and that is the version for this upload.
-The store only needs each upload to carry a higher version than the one live there, and 1.5.0 is higher than the 1.4.0 that is live (1.4.1 was never uploaded).
+`manifest.json` is at `1.5.1`, and that is the version for this upload.
+The store only needs each upload to carry a higher version than the one live there, and 1.5.1 is higher than the 1.4.0 that is live (1.4.1 and 1.5.0 were never uploaded).
 The store only requires each upload to carry a higher version than the last one; bump before any later upload.
 
 ## Must be done before you press Submit
 
-1. Merge `settings-integration` to `main` and push, so the privacy policy URL below serves the current policy.
+1. Merge `prompt-evals` to `main` and push, so the privacy policy URL below serves the current policy.
    Today that URL still serves the older capture-only policy.
-2. Publish the helper to npm (`npm publish` from `helper/`, after checking the name `leetcode-capture-helper` is still free).
+2. Publish helper 0.1.7 to npm (`npm publish` from `helper/`; npm has only 0.1.6, and MyLeet 1.5.1 asks for 0.1.7 or newer). The helper bundles its own copy of the tutor prompt, so this is also what brings the 1.5.1 prompt to the Claude and ChatGPT subscriptions.
    Until it is published, the options page's install command (`npx leetcode-capture-helper install`) fails, so the Claude and ChatGPT subscription paths do not work for a store user.
    If you submit before publishing it, paste the "Description without the subscription line" variant below instead.
 3. Run `npm test` and `npm run lint:amo` in `extension/`.
-4. Run `npm run build:chrome` in `extension/` and upload `extension/web-ext-artifacts/leetcode_capture-chrome-1.5.0.zip`.
+4. Run `npm run build:chrome` in `extension/` and upload `extension/web-ext-artifacts/leetcode_capture-chrome-1.5.1.zip`.
    That is the chrome build of `scripts/build.mjs` (no `background.scripts`, which Chrome warns about), zipped with `manifest.json` at the root.
    `npm run build:amo` makes the Firefox package and is not the one to upload here.
 
@@ -43,7 +43,7 @@ This release is a tutor:
 
 | What | Where | Notes |
 |---|---|---|
-| Extension zip | Package tab | `extension/web-ext-artifacts/leetcode_capture-chrome-1.5.0.zip` after `npm run build:chrome` |
+| Extension zip | Package tab | `extension/web-ext-artifacts/leetcode_capture-chrome-1.5.1.zip` after `npm run build:chrome` |
 | Store icon, 128x128 PNG | Store listing tab | `extension/store-assets/store-icon-128.png` (96x96 artwork with 16 px of transparent padding, as the store's image guidelines ask) |
 | Screenshots, 1280x800 | Store listing tab | The four `extension/store-assets/shot-*.png`, in order (captions below; made on 2026-11-25 from the real extension on a real problem page) |
 | Small promo tile, 440x280 | Store listing tab | `extension/store-assets/promo-small-440x280.png` |
