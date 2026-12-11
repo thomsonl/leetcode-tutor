@@ -173,6 +173,8 @@ input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--fill); }
 .btn.primary { background: var(--green); border-color: transparent; color: #fff; }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--green); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* A faded green still reads as clickable, so a disabled main button turns grey instead. */
+.btn.primary:disabled { opacity: 1; background: var(--fill); border-color: var(--line); color: var(--muted); filter: none; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .actions { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; }

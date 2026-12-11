@@ -152,6 +152,16 @@ try {
     check(ui.lastSize < ui.btnSize, `font ${ui.lastSize} vs ${ui.btnSize}`);
     check(ui.lastLeft >= ui.btnRight && ui.lastLeft - ui.btnRight < 24, `gap ${ui.lastLeft - ui.btnRight}`);
     check(Math.abs(ui.lastTop + 8 - (ui.btnTop + ui.btnH / 2)) < 4, 'vertically centred on the button');
+    // The button stays put whatever the text says (it used to move a few pixels as minutes passed).
+    const lefts = await options.eval(`(() => {
+      const l = document.getElementById('sync-last');
+      const was = l.textContent;
+      const texts = ['Last synced just now', 'Last synced 1 min ago', 'Last synced 59 min ago', 'Last synced 23 h ago', 'Last synced 1 day ago', 'Last synced 30 days ago', 'Last synced 365 days ago', 'Never synced'];
+      const out = texts.map((t) => { l.textContent = t; return [t, document.getElementById('sync-btn').getBoundingClientRect().left, l.scrollWidth]; });
+      l.textContent = was;
+      return out;
+    })()`);
+    check(new Set(lefts.map((x) => x[1])).size === 1, `the button moves with the text: ${JSON.stringify(lefts)}`);
   });
 
   await scenario('a signed-out LeetCode tab turns the button red and stops it syncing', async () => {

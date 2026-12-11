@@ -343,7 +343,8 @@ html.drawer-open { overflow: hidden; scrollbar-gutter: auto; }
 .sync-btn:disabled[data-result] { opacity: 1; }
 .btn.sync-btn[data-login="out"], .btn.sync-btn[data-login="out"]:disabled { background: var(--red); border-color: transparent; color: #fff; opacity: 1; cursor: not-allowed; }
 .sync-group { display: flex; align-items: center; gap: 10px; }
-.sync-last { color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+/* A fixed width (the longest usual text, "Last synced 365 days ago") so the button does not move as the text changes. */
+.sync-last { box-sizing: border-box; min-width: 142px; color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sync-last[data-result="fail"] { color: var(--red); white-space: normal; max-width: 170px; text-wrap: balance; }
 @media (max-width: 760px) {
   .total-box { justify-content: flex-start; margin: 4px 0 8px; }

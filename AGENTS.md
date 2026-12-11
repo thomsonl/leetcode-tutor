@@ -947,7 +947,7 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - Company lists (the Companies tab, `extension/companies.js`, logic in `extension/shared/company-data.js`): `.github/workflows/company-data.yml` runs `company-data/build.mjs` daily into the `company-data` branch (served from raw.githubusercontent.com): per-company files and `index.json` (also the shipped copy, `extension/company-data-seed/`), plus `version.json` (only `generatedAt`) and `companies.json` (every list in one file).
   `generatedAt` moves only when some list, name or count changed (compared with the branch's last `companies.json`), since the extension decides on that date alone.
   The tab reads only local data (the newer of the shipped copy and the last download, by date) and each time it opens calls `checkForUpdate()`: fetch `version.json`; same or older date, nothing more; newer, download `companies.json`, validate, and save it to `storage.local` in one `set` (`companyDataVersion`, `companyDataIndex`, `companyData:<slug>`), then redraw only the grid's tiles so the search box keeps its text and focus.
-  Failures keep the local lists; a download older than a newer shipped copy is removed. The snapshot is about 4 MB against Chrome's 10 MB `storage.local` quota; past 8 MB it is refused.
+  Failures keep the local lists; a download older than a newer shipped copy is removed. The snapshot is about 1.8 MB against Chrome's 10 MB `storage.local` quota; past 8 MB it is refused.
   Tests: `extension/company-data.test.mjs`, `company-data/build.test.mjs` (including that the extension accepts the build's output) and `e2e/companies.e2e.mjs`.
 
 ## Maintaining this file

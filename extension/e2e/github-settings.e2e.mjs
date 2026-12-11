@@ -22,6 +22,10 @@ import { extensionCopy, launch } from './cdp.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extensionDir = path.resolve(here, '..');
 const shots = process.env.MYLEET_SHOTS || '';
+const isGreen = (bg) => {
+  const [r, g, b] = (bg.match(/[\d.]+/g) || []).map(Number);
+  return g > r + 40 && g > b + 40;
+};
 if (shots) fs.mkdirSync(shots, { recursive: true });
 
 const results = [];
@@ -223,6 +227,11 @@ try {
     check(background.opened.length === 2, `${background.opened.length} tabs opened`);
     check(await untilClosed(), 'the background tab was not closed after the run');
     check(!(await page.eval(`document.getElementById('github-state-sub').textContent`)).includes('LeetCode'), 'a LeetCode error shows');
+    // With nothing left, the corner says so (once the run's own note is gone), and Sync all greys out.
+    await page.waitFor(`document.getElementById('github-state-sub').textContent === 'Up to date'`, { what: 'Up to date', timeout: 15000 });
+    const sync = await page.eval(`(() => { const b = document.querySelector('.gh-sync'); const s = getComputedStyle(b); return { disabled: b.disabled, bg: s.backgroundColor, opacity: s.opacity }; })()`);
+    check(sync.disabled && sync.opacity === '1' && !isGreen(sync.bg), `a disabled Sync all still looks green: ${JSON.stringify(sync)}`);
+    await shot('gh-up-to-date');
   });
 
   await scenario('a failed commit says why and when it is retried', async () => {

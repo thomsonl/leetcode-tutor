@@ -211,6 +211,9 @@ function startGitHubCard() {
       sub = [failureLine(state.failed)];
     } else if (state.unsynced > 0) {
       sub = [`${state.unsynced} unsynced`];
+    } else if (state.unsynced === 0) {
+      // Says so after Sync all (or any commit) leaves nothing behind, rather than going quiet.
+      sub = ["Up to date"];
     }
     setCorner({ ...head, sub, tall: true });
   }

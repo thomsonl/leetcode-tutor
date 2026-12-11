@@ -41,7 +41,7 @@ export const LIST_PREFIX = 'companyData:';
 export const OLD_CACHE_KEY = 'companyDataCache';
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_VERSION_BYTES = 4096;
-// storage.local holds 10 MB in Chrome without unlimitedStorage; the snapshot is about 4 MB.
+// storage.local holds 10 MB in Chrome without unlimitedStorage; the snapshot is about 1.8 MB.
 const MAX_BUNDLE_BYTES = 8 * 1024 * 1024;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const DIFF = new Set(['E', 'M', 'H']);

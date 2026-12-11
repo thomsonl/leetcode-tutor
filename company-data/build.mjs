@@ -121,6 +121,25 @@ export async function build(opts, { fetchImpl = fetch, log = () => {}, previousB
   return { files, failures };
 }
 
+// The last snapshot in DIR, as companies.json holds it. A snapshot written before companies.json
+// existed is put together from its index.json and company files, so its date carries over too.
+export function readPrevious(dir) {
+  const read = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+  try {
+    return read('companies.json');
+  } catch {
+    // older snapshot, or none
+  }
+  try {
+    const index = read('index.json');
+    const lists = {};
+    for (const c of index.companies) lists[c.slug] = { timeframes: read(`${c.slug}.json`).timeframes };
+    return { schema: index.schema, generatedAt: index.generatedAt, companies: index.companies, lists };
+  } catch {
+    return null;
+  }
+}
+
 export function writeFiles(dir, files) {
   fs.mkdirSync(dir, { recursive: true });
   const keep = new Set(files.keys());
@@ -130,12 +149,7 @@ export function writeFiles(dir, files) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const opts = parseArgs(process.argv.slice(2));
-  let previousBundle = null;
-  try {
-    previousBundle = JSON.parse(fs.readFileSync(path.join(opts.out, 'companies.json'), 'utf8'));
-  } catch {
-    // first run
-  }
+  const previousBundle = readPrevious(opts.out);
   const { files, failures } = await build(opts, { log: (m) => console.error(m), previousBundle });
   writeFiles(opts.out, files);
   console.log(`wrote ${files.size} files (${failures} skipped)`);

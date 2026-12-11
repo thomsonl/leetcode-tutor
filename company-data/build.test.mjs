@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { build, toRow, writeFiles, parseArgs } from './build.mjs';
+import { build, toRow, writeFiles, readPrevious, parseArgs } from './build.mjs';
 
 const problem = (id, slug, difficulty = 'Easy', frequency = 50) => ({ id, url: `https://leetcode.com/problems/${slug}`, title: slug.toUpperCase(), difficulty, acceptance: 50, frequency });
 
@@ -72,6 +72,19 @@ test('build refuses to write anything when too many companies fail', async () =>
 
 test('build fails when the source lists nothing', async () => {
   await assert.rejects(build(opts, { fetchImpl: stubFetch({ '/companies': { companies: [] } }) }), /no companies/);
+});
+
+test('readPrevious puts an older snapshot (no companies.json) back together, so an unchanged build keeps its date', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-'));
+  const { files } = await build(opts, { fetchImpl: stubFetch(routes) });
+  for (const name of ['companies.json', 'version.json']) files.delete(name);
+  files.set('index.json', { ...files.get('index.json'), generatedAt: '2020-01-01T00:00:00.000Z' });
+  writeFiles(dir, files);
+  const previousBundle = readPrevious(dir);
+  const again = await build(opts, { fetchImpl: stubFetch(routes), previousBundle });
+  assert.equal(again.files.get('version.json').generatedAt, '2020-01-01T00:00:00.000Z');
+  fs.rmSync(dir, { recursive: true });
+  assert.equal(readPrevious(dir), null);
 });
 
 test('writeFiles removes files of companies that are gone and leaves other files', async () => {
