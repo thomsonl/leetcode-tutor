@@ -111,10 +111,28 @@ const TECHNIQUES = [
   { id: 'backtracking', terms: /\bbacktrack\w*\b/i, signals: null },
   { id: 'bits', terms: /\bbit\s*(?:manipulation|mask|masks|masking|wise)\b|\bbitmasks?\b|\bxor\b/i, signals: /\^|<<|>>|\bxor\b/i },
   { id: 'sorting', terms: /\bsort(?:ing)?\s+(?:the|it|them|your|both|first|array|list|input|numbers|values)\b|\bsorted\s+order\b|\bafter\s+sorting\b/i, signals: /\bsort\s*\(|\bsorted\s*\(|\.sort\b|\bArrays\.sort\b/i },
-  { id: 'data-structure', terms: /\bdata[\s-]+structures?\b/i, signals: null },
-  { id: 'lookup', terms: /\blook(?:ing)?[\s-]*ups?\b|\bconstant[\s-]+time\b|\bcomplements?\b/i, signals: /\bdict\s*\(|\bdefaultdict\b|=\s*\{\s*\}|\bHashMap\b|\bunordered_map\b|\bnew\s+Map\b|\bMap\s*</ },
+  // "No extra data structures" (why their space is O(1)) is not a hint.
+  { id: 'data-structure', terms: /(?<!\b(?:no|any|without(?:\s+an?|\s+any)?)(?:\s+(?:additional|extra|other|auxiliary|new))?\s+)\bdata[\s-]+structures?\b/i, signals: null },
+  { id: 'lookup', terms: /\blook(?:ing)?[\s-]*ups?\b|\bconstant[\s-]+time\b/i, signals: /\bdict\s*\(|\bdefaultdict\b|=\s*\{\s*\}|\bHashMap\b|\bunordered_map\b|\bnew\s+Map\b|\bMap\s*</ },
+  // "Look up the complement" is the Two Sum answer itself, so it stays a leak
+  // even once the student has named a hash map and lookups are fine to explain.
+  { id: 'complement', terms: /\bcomplements?\b/i, signals: /\bcomplement\b|\btarget\s*-\s*\w/i },
   { id: 'remembering', terms: /\bremember(?:ing)?\b|\bstor(?:e|ing)\s+(?:the\s+|each\s+)?(?:values?|numbers?|elements?|indices|indexes)\b|\bkeep\s+track\s+of\s+(?:the\s+)?(?:values?|numbers?|elements?|what)\b/i, signals: /\bseen\b|\bvisited\b|\bmemo\b|\bcache\b|\bdp\b|\bset\s*\(|\bdict\s*\(|=\s*\{\s*\}|\bHashMap\b|\bunordered_(?:map|set)\b/ },
   { id: 'recursion', terms: /\brecursion\b|\brecursive(?:ly)?\b/i, signals: null },
+];
+
+// The groups that are one specific data structure (as opposed to a method).
+const CONCRETE_STRUCTURES = ['hash-map', 'hash-set', 'heap', 'stack', 'queue', 'trie', 'union-find', 'tree-index'];
+// A named method and the groups its plain definition uses: dynamic
+// programming remembers subproblem results recursively, a sliding window is
+// two pointers, backtracking is a recursive search, Dijkstra pops a heap.
+// Never DFS to a stack or iteration: "rewrite it with an explicit stack" is
+// the unasked alternative for a recursive solution.
+const DEFINED_WITH = [
+  ['dynamic-programming', ['remembering', 'recursion']],
+  ['sliding-window', ['two-pointers']],
+  ['backtracking', ['recursion', 'dfs']],
+  ['graph-search', ['heap', 'queue']],
 ];
 
 // Whether `code` calls a function it defines from inside (recursion), which
@@ -153,6 +171,16 @@ export function namedTechniques({ prose: rawProse = '', code = '' } = {}) {
   if (named.has('dfs')) named.add('recursion');
   if (named.has('recursion')) named.add('dfs');
   if (named.has('bfs')) named.add('queue');
+  // Once the student names a concrete structure, the general words that
+  // describe it are theirs too: a hash map "is a data structure" with fast
+  // "lookups". These groups exist to catch leading questions about an
+  // unnamed structure ("which data structure gives constant-time lookup?"),
+  // and without this a plain answer to "what is a hash map?" lost every
+  // sentence to the guard and became the fallback.
+  if (CONCRETE_STRUCTURES.some((id) => named.has(id))) named.add('data-structure');
+  if (named.has('hash-map') || named.has('hash-set')) named.add('lookup');
+  // Likewise for a method whose definition needs another group's words.
+  for (const [id, implied] of DEFINED_WITH) if (named.has(id)) implied.forEach((other) => named.add(other));
   return named;
 }
 
@@ -185,7 +213,11 @@ function unnamedSignals(code, named) {
 
 // ---- patterns ----------------------------------------------------------------------
 
-const ANY_COMPLEXITY_RE = /\bO\s*\(|\b(?:linear|constant|logarithmic|quadratic|polynomial)[\s-]+(?:time|space|lookups?)\b|\b(?:one|single)[\s-]+pass\b|\bin\s+one\s+go\b|\bsub-?quadratic\b/i;
+// "complexity" itself: a first hint or a stuck reply that asks for their
+// time and space complexity is a deflection, not the nudge they asked for
+// (gemma4:12b as the Interviewer, asked for a hint: "Before we look at hints,
+// could you tell me the time and space complexity of this approach?").
+const ANY_COMPLEXITY_RE = /\bcomplexit(?:y|ies)\b|\bbig[\s-]?o\b|\bO\s*\(|\b(?:linear|constant|logarithmic|quadratic|polynomial)[\s-]+(?:time|space|lookups?)\b|\b(?:one|single)[\s-]+pass\b|\bin\s+one\s+go\b|\bsub-?quadratic\b/i;
 const TARGET_COMPLEXITY_RE = /\b(?:possible|achievable|achieve|target|optimal|reduce[sd]?|down\s+to|improve[sd]?|bring\s+(?:it\s+)?down|can\s+be\s+done\s+in|could\s+be\s+done\s+in|faster|better)\b[^.!?\n]*\bO\s*\(|\bO\s*\([^)]*\)[^.!?\n]*\b(?:is\s+possible|is\s+achievable|is\s+optimal|is\s+the\s+best|would\s+be\s+(?:better|faster))\b|\b(?:in|with)\s+(?:a\s+)?(?:one|single)[\s-]+pass\b|\bconstant[\s-]+time\s+lookups?\b/i;
 const EDGE_CASE_RE = /\bedge[\s-]+cases?\b|\bcorner[\s-]+cases?\b|\b(?:no|zero)\s+(?:two\s+numbers|pairs?|solutions?|valid\s+(?:pairs?|answers?))\b|\bempty\s+(?:list|array|input|grid|string)\b|\bif\s+(?:there\s+(?:is|are)\s+)?no\s+(?:two|pair|answer|solution)\b|\b(?:does\s+not|doesn'?t)\s+exist\b|\bduplicates?\b|\bnegative\s+numbers?\b/i;
 const STUCK_QUESTION_RE = /\b(?:tried|try|attempted|so\s+far|unclear|confus\w*|stuck|which\s+(?:step|part)|what\s+part|walk\s+me\s+through)\b/i;
@@ -278,9 +310,28 @@ export function repairProse(text) {
         .replace(/\u2192|\u27F6|\u279C|\u2794/g, '->')
         .replace(/\u2190|\u27F5/g, '<-')
         .replace(/\u21D2|\u27F9/g, '=>')
-        .replace(/\u2194|\u27F7/g, '<->');
+        .replace(/\u2194|\u27F7/g, '<->')
+        .replace(/\S*(?:\$|\\[a-z]+\b|\\[()[\]])\S*/g, plainMath);
     })
     .join('');
+}
+
+// LaTeX math a model writes although the rules say plain text ("$O(R \times
+// C)$", "\(O(n^2)\)"), which the panel would show raw. Works on one
+// whitespace-free token at a time, so it is the same whether a word-by-word
+// stream splits the span or not; a "$" is only dropped next to math (before
+// "O(" or a letter, or after ")" or a letter), never from "$5".
+const LATEX_WORDS = { times: 'x', cdot: '*', log: 'log', ln: 'ln', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=', infty: 'infinity', sqrt: 'sqrt', left: '', right: '' };
+function plainMath(token) {
+  const math = /[\\^(]/.test(token);
+  return token
+    .replace(/\\([a-z]+)\b/g, (whole, word) => (word in LATEX_WORDS ? LATEX_WORDS[word] : whole))
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\(?:mathcal|mathrm)\{([^}]*)\}/g, '$1')
+    .replace(/\^\{([^}]*)\}/g, '^$1')
+    .replace(/\\[()[\]]/g, '')
+    .replace(/\$+(?=[A-Za-z(\\])/g, '')
+    .replace(math ? /([A-Za-z0-9)}])\$+/g : /([A-Za-z)}])\$+/g, '$1');
 }
 
 // A fenced block as shown: program code is never touched; in a trace or a
@@ -421,6 +472,13 @@ function askedWhatTried(prose) {
   return prose.split(/(?<=[.!?])\s+/).some((sentence) => sentence.includes('?') && STUCK_QUESTION_RE.test(sentence));
 }
 
+// `text` without "constant-time lookups" once lookups are the student's own
+// idea (they named a hash map or set): describing the structure they asked
+// about is not a target complexity for their problem.
+function lookupsExplained(text, named) {
+  return named.has('lookup') ? text.replace(/\bconstant[\s-]+time\s+lookups?\b/gi, '') : text;
+}
+
 // Why a streamed unit must be dropped (a short rule name), or null.
 function dropReason(unit, policy, context) {
   if (unit.type === 'fence') {
@@ -436,7 +494,7 @@ function dropReason(unit, policy, context) {
   const text = matchable(unit.text);
   if (policy.dropVerdicts && VERDICT_RE.test(text)) return 'verdict';
   if (policy.dropTechniques && unnamedTechniques(text, context.named).length) return 'technique';
-  if (policy.dropTargets && (TARGET_COMPLEXITY_RE.test(text) || OPTIMAL_RE.test(text))) return 'complexity';
+  if (policy.dropTargets && (TARGET_COMPLEXITY_RE.test(lookupsExplained(text, context.named)) || OPTIMAL_RE.test(text))) return 'complexity';
   if (policy.dropSuggestions && (OPTIMAL_SWITCH_RE.test(text) || statesTarget(text))) return 'complexity';
   if (policy.dropRepairs && REPAIR_RE.test(text)) return 'repair';
   return null;

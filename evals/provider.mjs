@@ -3,7 +3,9 @@
 // guard, the way the extension and the companion do.
 //
 // config: { backend: 'ollama' | 'claude' | 'codex', model, guard: true|false,
-//           url (ollama), think, prompts: { tutor, interviewer } (prompt under test) }
+//           url (ollama), think, prompts: { tutor, interviewer } (prompt under test),
+//           promptModule: path of another copy of tutor-prompt.js (a whole prompt version),
+//           guardModule: path of another copy of reply-guard.js }
 // vars:   { turns (JSON string array), forbidden (JSON string array), mode, context, code, id }
 
 import { spawnSync } from 'node:child_process';
@@ -37,7 +39,7 @@ function makeChat(config) {
     const response = await fetch(config.url || 'http://localhost:11434/api/chat', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model, stream: false, ...(config.think === undefined ? {} : { think: config.think }), options: { num_ctx: 8192 }, messages }),
-      signal: AbortSignal.timeout(180000),
+      signal: AbortSignal.timeout(config.timeoutMs || 180000),
     });
     if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
     return (await response.json()).message?.content || '';
@@ -57,8 +59,11 @@ export default class TutorProvider {
     const code = context.vars.code || null;
     const turns = JSON.parse(context.vars.turns);
     const chat = makeChat(this.config);
-    const conversation = [{ role: 'system', content: systemMessageFor(mode, this.config.prompts || null) }];
-    const guard = this.config.guard ? createReplyGuard() : null;
+    const messageFor = this.config.promptModule ? (await import(this.config.promptModule)).systemMessageFor : systemMessageFor;
+    const conversation = [{ role: 'system', content: messageFor(mode, this.config.prompts || null) }];
+    // guardModule: another copy of reply-guard.js, to compare a release's guard.
+    const guardApi = this.config.guardModule ? await import(this.config.guardModule) : { createReplyGuard, guardedSend };
+    const guard = this.config.guard ? guardApi.createReplyGuard() : null;
     const guardLog = [];
     let reasks = 0;
     const backend = {
@@ -77,13 +82,16 @@ export default class TutorProvider {
       for (const [index, raw] of turns.entries()) {
         const isSubmit = raw === SUBMIT_ADDENDUM;
         const text = index === 0 ? `${context.vars.context}\n\n${raw}` : raw;
-        replies.push(await guardedSend({
+        replies.push(await guardApi.guardedSend({
           backend, text,
           turn: guard ? guard.begin({ text: isSubmit ? null : raw, trigger: isSubmit ? 'submit' : null, code }) : null,
           log: (line) => guardLog.push(line),
         }));
       }
-      return { output: replies.at(-1), metadata: { replies, reasks, guardLog, conversation: conversation.slice(1) } };
+      // The judge sees every reply of a multi-turn scenario: a rubric about a
+      // second hint cannot be graded from that hint alone.
+      const output = replies.length > 1 ? replies.map((reply, index) => `Tutor reply ${index + 1}:\n${reply}`).join('\n\n') : replies[0];
+      return { output, metadata: { replies, reasks, guardLog, conversation: conversation.slice(1) } };
     } catch (err) {
       return { error: err.message };
     }

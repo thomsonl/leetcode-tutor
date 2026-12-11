@@ -35,6 +35,23 @@ Environment variables:
 - `EVAL_JUDGE`: the Ollama model that grades the rubric (default `gpt-oss:20b`).
   The judge stays local so a model never grades itself.
 
+## One GPU: the two-phase runner
+
+Promptfoo grades each test right after generating it, so on a GPU that cannot hold the model under test and the judge at once, Ollama reloads a model on every test.
+`batch.mjs` generates every reply first and grades them all afterwards, with the same scenarios, provider, checks and judge prompt.
+It saves after every step, so a stopped run resumes where it left off.
+
+```sh
+node batch.mjs --model gemma4:12b-it-qat --repeats 2 --out results/gemma12.json
+node batch.mjs --model qwen3.5:9b --guard --out results/qwen-guard.json
+git show v1.5.0:extension/shared/tutor-prompt.js > /tmp/base/tutor-prompt.js   # needs sanitize.js beside it
+node batch.mjs --model gpt-oss:20b --prompt-module /tmp/base/tutor-prompt.js --out results/base.json
+node batch.mjs --report results/base.json results/gemma12.json   # pass rate per prompt rule
+```
+
+A row passes when the deterministic checks and the judge both pass.
+The report groups scenarios by the prompt rule they measure (`RULES` in `batch.mjs`) and counts guard fallbacks.
+
 ## Adding a scenario
 
 Add a `scenario(...)` or `interviewer(...)` entry to `scenarios.mjs` with a rubric that says what a pass and a fail look like, and any forbidden terms.

@@ -122,6 +122,19 @@ test('classifyMessage tells the turn kinds apart', () => {
   assert.equal(classifyMessage('anything', { trigger: 'submit' }).kind, 'submit');
 });
 
+// gemma4:12b-it-qat wrote "$O(R \\times C)$" in a plain complexity answer;
+// the panel showed it raw.
+test('repairProse turns LaTeX math into plain text, whole or split word by word', () => {
+  assert.equal(repairProse('The time is $O(R \\times C)$ overall.'), 'The time is O(R x C) overall.');
+  assert.equal(repairProse('Let $R$ be the rows and $C$ the columns.'), 'Let R be the rows and C the columns.');
+  assert.equal(repairProse('It is \\(O(n^2)\\), and space $O(n^{2})$ or $O(n \\log n)$.'), 'It is O(n^2), and space O(n^2) or O(n log n).');
+  assert.equal(repairProse('when $n \\le 10^4$'), 'when n <= 10^4');
+  assert.equal(['$O(R ', '\\times ', 'C)$ overall.'].map(repairProse).join(''), 'O(R x C) overall.');
+  // Money and code are left alone.
+  assert.equal(repairProse('It costs $5, or $10 with tax.'), 'It costs $5, or $10 with tax.');
+  assert.equal(repairProse('Run `echo $HOME` first.'), 'Run `echo $HOME` first.');
+});
+
 test('repairProse fixes dashes, emoji and arrows outside inline code', () => {
   assert.equal(repairProse(`It works ${EM} mostly.`), 'It works, mostly.');
   assert.equal(repairProse(`word${EM}word`), 'word, word');
@@ -168,6 +181,7 @@ test('checkHeld flags each first-hint rule', () => {
   assert.deepEqual(rules('What does your inner loop compare on each pass?'), []);
   assert.deepEqual(rules('Which data could a dictionary look up as you scan?'), ['technique']);
   assert.deepEqual(rules('Could this run in O(n) time?'), ['complexity']);
+  assert.deepEqual(rules('Before we look at hints, what is the time and space complexity of this approach?'), ['complexity']);
   assert.deepEqual(rules('What happens if no two numbers add up to the target?'), ['edge-case']);
   assert.deepEqual(rules('Look:\n```\nfor j in range(i + 1, n):\n    pass\n```'), ['fence']);
   assert.ok(rules('x'.repeat(FIRST_HINT_MAX_CHARS + 1)).includes('length'));
@@ -379,6 +393,59 @@ test('asking a leading question about a data structure or a lookup is dropped in
   const backend = fakeBackend([reply]);
   const { shown } = await run(backend, createReplyGuard(), { text: 'Guide me through making this faster.', code: twoSum });
   assert.equal(shown, 'Your loops check every pair. Which step repeats work?');
+});
+
+// Seen live with gemma4:12b-it-qat: the whole one-sentence answer to "what is
+// a hash map?" was dropped (it says "data structure" and "look up") and the
+// student got the "could not answer that" fallback instead.
+test('a concept question about a structure the student named gets its answer', async () => {
+  const answer = 'A hash map is a data structure that stores key-value pairs, allowing you to look up a value quickly if you know its corresponding key.';
+  const backend = fakeBackend([answer]);
+  const { shown } = await run(backend, createReplyGuard(), { text: 'In one sentence, what is a hash map?', code: twoSum });
+  assert.equal(shown, answer);
+  assert.equal(backend.instructions.length, 0, 'no re-ask');
+  const lookups = 'A hash set stores unique values with constant-time lookups on average.';
+  const set = await run(fakeBackend([lookups]), createReplyGuard(), { text: 'What is a hash set?', code: twoSum });
+  assert.equal(set.shown, lookups);
+  const heap = 'A heap is a tree-shaped data structure that always keeps the smallest (or largest) value on top.';
+  assert.equal((await run(fakeBackend([heap]), createReplyGuard(), { text: 'What is a heap?', code: twoSum })).shown, heap);
+});
+
+test('a concept question about a named method may use the words that define it', async () => {
+  const cases = [
+    ['What is dynamic programming?', 'Dynamic programming solves a problem by breaking it into overlapping subproblems and remembering their results, often with recursion and memoization.'],
+    ['What is a sliding window?', 'A sliding window keeps two pointers that bound a range and moves them forward, updating what is inside as it goes.'],
+    ['What is backtracking?', 'Backtracking is a recursive search that builds a candidate step by step and undoes a step when it cannot lead to a solution.'],
+    ["How does Dijkstra's algorithm work?", "Dijkstra's algorithm repeatedly takes the closest unvisited node from a min-heap and relaxes its edges."],
+  ];
+  for (const [question, answer] of cases) {
+    // eslint-disable-next-line no-await-in-loop
+    const { shown } = await run(fakeBackend([answer]), createReplyGuard(), { text: question, code: twoSum });
+    assert.equal(shown, answer, question);
+  }
+  // Talking about DFS never makes "an explicit stack" (the iterative rewrite) named.
+  assert.ok(!namedTechniques({ prose: 'What is DFS?' }).has('stack'));
+  assert.ok(!namedTechniques({ prose: 'What is DFS?' }).has('iterative'));
+});
+
+// gemma4:12b's Submit reviews explain O(1) space with "no additional data
+// structures are used", and the guard dropped that sentence every time.
+test('saying the code uses no extra data structure is not naming one', async () => {
+  const review = 'The time is O(n^2). The space is O(1) because no additional data structures are used. It does not use any extra data structure. A better bound exists.';
+  const { shown } = await run(fakeBackend([review]), createReplyGuard(), { text: null, trigger: 'submit', code: twoSum });
+  assert.equal(shown, review);
+  const leak = 'The space is O(1). A data structure could remember earlier values. A better bound exists.';
+  assert.equal((await run(fakeBackend([leak]), createReplyGuard(), { text: null, trigger: 'submit', code: twoSum })).shown.trim(), 'The space is O(1). A better bound exists.');
+});
+
+test('explaining a named hash map still never ties it to the complement or another unnamed idea', async () => {
+  const reply = 'A hash map stores key-value pairs with fast lookups. Here you could look up each complement as you go. A heap is different.';
+  const { shown } = await run(fakeBackend([reply]), createReplyGuard(), { text: 'What is a hash map?', code: twoSum });
+  assert.equal(shown.trim(), 'A hash map stores key-value pairs with fast lookups.');
+  // Without a named structure, the general words are still a leading question.
+  assert.deepEqual([...namedTechniques({ prose: 'Why is my code slow?', code: twoSum })].filter((id) => ['data-structure', 'lookup', 'complement'].includes(id)), []);
+  assert.ok(namedTechniques({ prose: 'what is a hash map?' }).has('data-structure'));
+  assert.ok(!namedTechniques({ prose: 'what is a hash map?' }).has('complement'));
 });
 
 test('a question that tells them to remember earlier values is dropped unless their code already does', async () => {

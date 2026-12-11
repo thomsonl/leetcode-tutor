@@ -4,3 +4,4 @@ bin/leetcode.local
 vault.config.json
 extension/web-ext-artifacts/
 dist/
+evals/results/
