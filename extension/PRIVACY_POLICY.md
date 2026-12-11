@@ -1,6 +1,6 @@
 # Privacy Policy for MyLeet
 
-Last updated: 2026-12-02
+Last updated: 2026-12-11
 
 ## What this extension does
 
@@ -80,9 +80,10 @@ Unless you turn it off in Settings, it installs a newer version of the helper fr
 Your saved helper settings are kept.
 
 Company problem lists are the one thing the extension downloads other than your model's reply.
-When you open a company list, the extension downloads a public data file from `raw.githubusercontent.com/thomsonl/leetcode-tutor/company-data/`, a branch of the project's public GitHub repository that is rebuilt once a day.
-The request names only the file for the company you opened (for example `google.json`) and carries none of your code, messages or solved problems; GitHub sees your IP address and that file name, as it would for any public web page.
-The browser asks your permission before the extension may make that request.
+The extension ships with a copy of every company list.
+Each time you open the Companies tab, it fetches one small public file, `version.json`, from `raw.githubusercontent.com/thomsonl/leetcode-tutor/company-data/`, a branch of the project's public GitHub repository that is rebuilt once a day; that file holds only the date of the newest lists.
+Only when that date is newer than the copy the extension already has does it download the newest lists, as one public file (`companies.json`).
+These requests are the same for every user and carry none of your code, messages, solved problems or which company you look at; GitHub sees your IP address and the file name, as it would for any public web page.
 The data is only read as a list of problems and is never run as code.
 
 ## API keys
@@ -101,7 +102,7 @@ If you connect GitHub, its sign-in token (and the token GitHub gives to renew it
   They are never sent anywhere, including to the tutor; if you connected GitHub, the problems you saved there are of course visible in your repository.
 - **GitHub sync**: if you connected GitHub, the sign-in token, your account name and picture address, the repository you chose and its visibility, whether you save accepted or all submissions, the last commit, which problems are already in the repository, submissions waiting to be saved again after a failed attempt, and the progress of a "Sync all now" run, kept in the browser's local extension storage.
   Disconnect removes the token, the waiting submissions and the run; uninstalling removes all of it.
-- **Company lists**: the last downloaded copy of each company list you opened (up to 20) and of the list of companies, kept in the browser's local extension storage and refreshed after a day, and which company you opened last.
+- **Company lists**: the newest company lists downloaded (all companies, with their date), kept in the browser's local extension storage and replaced only when newer lists exist, and which company you opened last.
 - **Layout preferences**: where you moved the Tutor tab in LeetCode's layout (kept in the browser's local extension storage) and how the Progress tab groups a list (kept in the Settings page's local storage).
 - **Tutor conversations**: kept in memory only, per problem, and forgotten when the tutor stops, the browser ends the extension's background worker, or the conversation is reset on a problem switch.
   In the helper runtime, the local relay keeps a short queue of your Run and Submit attempts in `relay-server/data/captures.jsonl`, cleared as the tutor reads it, and the helper writes a log (`helper.log`) in its data folder.
