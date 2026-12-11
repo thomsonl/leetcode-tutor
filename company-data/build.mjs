@@ -8,11 +8,16 @@
 //   node company-data/build.mjs --out DIR [--timeframes all,six-months] [--delay 300] [--limit N] [--base URL]
 //
 // Output in DIR (schema 1, see extension/shared/company-data.js):
+//   version.json      { schema, generatedAt } - all the extension fetches to decide whether anything is new
+//   companies.json    { schema, generatedAt, companies: [{ slug, name, count }], lists: { slug: { timeframes } } }
+//                     - every list in one file, which the extension downloads when the date is newer
 //   index.json        { schema, generatedAt, companies: [{ slug, name, count }] }
 //   <slug>.json       { schema, slug, name, timeframes: { all: [[id, slug, title, "E|M|H", frequency], ...] } }
+//                     (index.json and the company files are also what the extension ships in company-data-seed/)
 //
-// Company files carry no timestamp, and index.json keeps its old generatedAt
-// when nothing changed, so a run with no new data produces no diff and no commit.
+// Company files carry no timestamp, and generatedAt stays as it was when
+// nothing changed (compared with the last companies.json in DIR), so a run
+// with no new data produces no diff, no commit and no download for users.
 // A run that fails too often writes nothing at all, never a partial snapshot.
 //
 // Be gentle with the source: it is one person's service. The default delay
@@ -25,7 +30,8 @@ import { mergeDuplicates } from './merge.mjs';
 export const SCHEMA = 1;
 const DIFF = { Easy: 'E', Medium: 'M', Hard: 'H' };
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
-const PROBLEM_URL = /^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)\/?$/;
+const validDate = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v));
+const PROBLEM_URL =/^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)\/?$/;
 
 export function parseArgs(argv) {
   const o = { out: null, timeframes: ['all'], delay: 300, limit: Infinity, base: 'https://leetbot.org/api' };
@@ -67,7 +73,7 @@ async function getJson(url, fetchImpl) {
 }
 
 // Returns { index, files: Map(name -> object) } without touching the disk.
-export async function build(opts, { fetchImpl = fetch, log = () => {}, previousIndex = null } = {}) {
+export async function build(opts, { fetchImpl = fetch, log = () => {}, previousBundle = null } = {}) {
   const list = await getJson(`${opts.base}/companies`, fetchImpl);
   const wanted = (list.companies || []).filter((c) => c && c.hasData && SLUG.test(c.slug)).slice(0, opts.limit);
   if (!wanted.length) throw new Error('the source lists no companies with data');
@@ -103,12 +109,15 @@ export async function build(opts, { fetchImpl = fetch, log = () => {}, previousI
   companies.length = 0;
   for (const c of unique) companies.push({ slug: c.slug, name: c.name, count: (c.timeframes.all || Object.values(c.timeframes)[0]).length });
   companies.sort((a, b) => a.slug.localeCompare(b.slug));
-  const body = { schema: SCHEMA, companies };
-  files.set('index.json', { ...body, generatedAt: new Date().toISOString() });
-  // Nothing changed since the last snapshot: keep its timestamp so git sees no diff.
-  if (previousIndex && JSON.stringify({ ...previousIndex, generatedAt: undefined }) === JSON.stringify({ ...body, generatedAt: undefined })) {
-    files.set('index.json', previousIndex);
-  }
+  const lists = Object.fromEntries(companies.map((c) => [c.slug, { timeframes: unique.find((u) => u.slug === c.slug).timeframes }]));
+  // The snapshot's date moves only when something in it changed (a list, a name or a count), so the
+  // extension, which compares only this date, downloads nothing on a day without changes, and git sees no diff.
+  const same = previousBundle && validDate(previousBundle.generatedAt)
+    && JSON.stringify({ schema: previousBundle.schema, companies: previousBundle.companies, lists: previousBundle.lists }) === JSON.stringify({ schema: SCHEMA, companies, lists });
+  const generatedAt = same ? previousBundle.generatedAt : new Date().toISOString();
+  files.set('index.json', { schema: SCHEMA, companies, generatedAt });
+  files.set('version.json', { schema: SCHEMA, generatedAt });
+  files.set('companies.json', { schema: SCHEMA, generatedAt, companies, lists });
   return { files, failures };
 }
 
@@ -121,13 +130,13 @@ export function writeFiles(dir, files) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const opts = parseArgs(process.argv.slice(2));
-  let previousIndex = null;
+  let previousBundle = null;
   try {
-    previousIndex = JSON.parse(fs.readFileSync(path.join(opts.out, 'index.json'), 'utf8'));
+    previousBundle = JSON.parse(fs.readFileSync(path.join(opts.out, 'companies.json'), 'utf8'));
   } catch {
     // first run
   }
-  const { files, failures } = await build(opts, { log: (m) => console.error(m), previousIndex });
+  const { files, failures } = await build(opts, { log: (m) => console.error(m), previousBundle });
   writeFiles(opts.out, files);
   console.log(`wrote ${files.size} files (${failures} skipped)`);
 }

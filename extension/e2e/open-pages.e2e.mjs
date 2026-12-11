@@ -169,10 +169,16 @@ try {
   });
 
   await scenario('the popup header is two tabs, Problem Sets and Companies, and Companies opens on the company looked at last', async () => {
-    const now = Date.now();
-    const rows = [{ id: 1, slug: 'two-sum', title: 'Two Sum', difficulty: 'E', frequency: 100 }, { id: 4, slug: 'median-of-two-sorted-arrays', title: 'Median of Two Sorted Arrays', difficulty: 'H', frequency: 60 }];
-    const cache = { index: { at: now, data: { schema: 1, generatedAt: null, companies: [{ slug: 'google', name: 'Google', count: 2 }, { slug: 'amazon', name: 'Amazon', count: 1 }] } }, companies: { google: { at: now, data: { schema: 1, slug: 'google', name: 'Google', timeframes: { all: rows } } } } };
-    await browser.serviceWorkerEval(`chrome.storage.local.set({ companyDataCache: ${JSON.stringify(cache)}, lastCompany: 'google' })`);
+    // Lists as a download saves them (shared/company-data.js), dated later than any real snapshot.
+    const generatedAt = '2030-01-01T00:00:00.000Z';
+    const rows = [[1, 'two-sum', 'Two Sum', 'E', 100], [4, 'median-of-two-sorted-arrays', 'Median of Two Sorted Arrays', 'H', 60]];
+    const saved = {
+      companyDataVersion: { generatedAt, count: 2, at: Date.now() },
+      companyDataIndex: { schema: 1, generatedAt, companies: [{ slug: 'google', name: 'Google', count: 2 }, { slug: 'amazon', name: 'Amazon', count: 1 }] },
+      'companyData:google': { schema: 1, slug: 'google', name: 'Google', timeframes: { all: rows } },
+      lastCompany: 'google',
+    };
+    await browser.serviceWorkerEval(`chrome.storage.local.set(${JSON.stringify(saved)})`);
     await tab.eval(`${q('button.progress-open')}.click()`);
     const tabs = await tab.eval(`[...document.getElementById('lc-tutor-progress-modal').shadowRoot.querySelectorAll('.tab')].map((b) => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join('|')`);
     check(tabs === 'Problem Sets*|Companies', tabs);

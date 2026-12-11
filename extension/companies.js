@@ -150,7 +150,29 @@ function companyData() {
   return data;
 }
 
-const when = (ms) => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+// Asks for newer lists (only their date is fetched unless they are newer) and, when they arrive,
+// draws them in place: the grid's tiles only, so the search box keeps its text, focus and caret.
+function checkForNewLists() {
+  companyData().checkForUpdate().then(async (res) => {
+    if (!res.updated) return;
+    const fresh = await companyData().companies();
+    if (!fresh.ok) return;
+    index = fresh.data;
+    if (state.view === 'list' && state.slug) {
+      const slug = state.slug;
+      const list = await companyData().company(slug);
+      if (state.view !== 'list' || state.slug !== slug || !list.ok) return;
+      company = list;
+      render();
+      return;
+    }
+    const box = panelNode && panelNode.querySelector('.company-grid-box');
+    if (state.view !== 'grid' || !box) return;
+    drawGrid(box);
+    const grid = !state.query.trim() ? box.querySelector('.company-grid') : null;
+    if (grid) fitToScreen(grid, [...grid.children]);
+  }, () => {});
+}
 
 // While the first view (no search text) is showing, the page gives up its bottom padding and its scrollbar,
 // so the grid can use every pixel of the window (see progress.css, body.grid-fit).
@@ -287,7 +309,6 @@ function listView() {
   }
   const rows = sortProblems(timeframe, state.sort.key, state.sort.dir).map((p) => problemRow(p));
   wrap.append(head, sortBar, h('ul', { class: 'problem-list' }, ...rows));
-  if (company.stale) wrap.append(h('p', { class: 'help', text: `Could not refresh, showing the copy saved on ${when(company.fetchedAt)}.` }));
   return wrap;
 }
 
@@ -339,7 +360,8 @@ async function readSolved() {
 let started = false;
 
 // Draws the tab into `panel`. Called each time the tab opens: the solved marks
-// are read again, and the company list is refreshed when it is a day old.
+// are read again, the lists come from local data at once, and checkForNewLists
+// asks GitHub in the background whether newer lists exist (shared/company-data.js).
 // `defaultToLast` (the popup on the problem page): the first time, open the
 // company looked at last instead of the grid. `slug` (the Settings page's
 // address): that company, or the grid for null; left out, the view stays as
@@ -359,6 +381,7 @@ export async function showCompanies(panel, { defaultToLast = false, slug, naviga
     }
     index = res.data;
   }
+  checkForNewLists();
   if (defaultToLast && !started) {
     started = true;
     try {

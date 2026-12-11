@@ -6,8 +6,10 @@
 // shows the featured companies (Meta for "facebook"); search finds any company;
 // a click replaces the grid with the problem list, most asked first, with
 // solved marks, no percent signs and a link to each problem; the sort buttons
-// reorder with the tie breaks; Back returns to the grid; a failed download
-// shows a message with Try again.
+// reorder with the tie breaks; Back returns to the grid; reopening the tab
+// fetches only version.json when its date is not newer; newer lists replace the
+// grid in place; offline the last download stays, and with none the lists
+// shipped with the extension are used.
 //
 // Run with:  node extension/e2e/companies.e2e.mjs
 // Screenshots land in $LC_E2E_SHOTS (default /tmp/lc-companies-shots).
@@ -55,22 +57,45 @@ const copy = extensionCopy(extensionDir, {});
 const browser = await launch({ extensionDir: copy.dir });
 try {
   await browser.serviceWorkerEval(`chrome.storage.local.set({ solvedProblems: { 'two-sum': { at: '2026-11-01T00:00:00.000Z', count: 1 }, 'add-two-numbers': { at: '2026-11-02T00:00:00.000Z', count: 2 } } })`);
+  // The snapshot "on GitHub": version.json carries its date, companies.json every list.
+  // Its dates are later than the copy shipped with the extension, so the first open downloads it.
+  let snapshot = { generatedAt: '2030-01-01T00:00:00.000Z', index: INDEX };
   let failDownloads = false;
-  let bigIndex = null;
-  async function open(hash) {
+  let holdVersion = null; // a promise that delays the answer to version.json
+  const served = []; // file names GitHub was asked for
+  const bundleOf = (s) => ({
+    schema: 1,
+    generatedAt: s.generatedAt,
+    companies: s.index.companies,
+    lists: Object.fromEntries(s.index.companies.map((c) => [c.slug, { timeframes: c.slug === 'google' ? GOOGLE.timeframes : { all: [row(1, 'two-sum', 'Two Sum', 'E', 50)] } }])),
+  });
+  async function open(hash, { waitForSnapshot = true } = {}) {
     const page = await browser.openPage('about:blank');
     await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://raw.githubusercontent.com/*' }, { urlPattern: 'http://localhost:8135/*' }] });
     page.on('Fetch.requestPaused', async (p) => {
       const url = new URL(p.request.url);
       if (url.host === 'localhost:8135') return void (await page.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'ConnectionRefused' }));
       const name = url.pathname.split('/').pop();
-      const body = name === 'index.json' ? bigIndex || INDEX : name === 'google.json' ? GOOGLE : null;
+      served.push(name);
+      if (name === 'version.json' && holdVersion) await holdVersion;
+      const body = name === 'version.json' ? { schema: 1, generatedAt: snapshot.generatedAt } : name === 'companies.json' ? bundleOf(snapshot) : null;
       if (failDownloads || !body) return void (await page.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 500, responseHeaders: [], body: '' }));
       await page.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
     });
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
-    await page.send('Page.navigate', { url: `chrome-extension://${browser.extensionId}/settings.html${hash}` });
+    const url = `chrome-extension://${browser.extensionId}/settings.html${hash}`;
+    await page.send('Page.navigate', { url });
     await page.waitFor(`document.getElementById('tab-companies') && document.readyState === 'complete'`, { what: 'the options page' });
+    if (waitForSnapshot) {
+      // Until the snapshot is the local copy, the tab shows the shipped lists; then it starts clean from it.
+      const saved = `chrome.storage.local.get('companyDataVersion').then((v) => (v.companyDataVersion || {}).generatedAt === ${JSON.stringify(snapshot.generatedAt)})`;
+      if (!(await page.eval(saved))) {
+        if (!hash.startsWith('#companies')) await page.eval(`document.getElementById('tab-companies').click()`);
+        await page.waitFor(saved, { what: 'the snapshot saved locally' });
+        page.close();
+        return open(hash, { waitForSnapshot: false });
+      }
+    }
     return page;
   }
   const rows = (page) => page.eval(`[...document.querySelectorAll('.problem-link')].map((a) => a.querySelector('.problem-title').textContent)`);
@@ -172,9 +197,8 @@ try {
   });
 
   await scenario('the first view holds only what fits on one screen, with no scrolling, and follows the window size', async () => {
-    await browser.serviceWorkerEval(`chrome.storage.local.remove('companyDataCache')`);
     const slugs = [...new Set([...LEETCODE_ICONS, ...Object.keys(COMPANY_ICONS)])];
-    bigIndex = { schema: 1, generatedAt: null, companies: slugs.map((slug, i) => ({ slug, name: slug.replace(/-/g, ' '), count: slugs.length - i })) };
+    snapshot = { generatedAt: '2030-01-02T00:00:00.000Z', index: { schema: 1, companies: slugs.map((slug, i) => ({ slug, name: slug.replace(/-/g, ' '), count: slugs.length - i })) } };
     const page = await open('#companies');
     await page.waitFor(`document.querySelectorAll('.company').length > 0`, { what: 'the grid' });
     const metrics = () => page.eval(`({ n: document.querySelectorAll('.company').length, scroll: document.scrollingElement.scrollHeight - window.innerHeight })`);
@@ -189,14 +213,59 @@ try {
     await page.waitFor(`document.querySelectorAll('.company').length < ${tall.n}`, { what: 'fewer tiles on a shorter window' });
     check((await metrics()).scroll <= 1, 'no scrolling when shorter');
     await page.screenshot(path.join(shots, 'companies-fit.png'), { width: 1100, height: 900 });
-    bigIndex = null;
     page.close();
   });
 
-  await scenario('a failed download falls back to the lists shipped with the extension, so the tab still works', async () => {
-    await browser.serviceWorkerEval(`chrome.storage.local.remove('companyDataCache')`);
-    failDownloads = true;
+  await scenario('opening the tab again with the same date on GitHub fetches only version.json', async () => {
+    snapshot = { generatedAt: '2030-01-03T00:00:00.000Z', index: INDEX };
     const page = await open('#companies');
+    await page.waitFor(`document.querySelector('.company')`, { what: 'the grid' });
+    await new Promise((r) => setTimeout(r, 500));
+    served.length = 0;
+    await page.eval(`document.getElementById('tab-progress').click()`);
+    await page.eval(`document.getElementById('tab-companies').click()`);
+    await page.waitFor(`document.querySelector('.company')`, { what: 'the grid again' });
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && !served.length) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 500));
+    check(JSON.stringify(served) === '["version.json"]', `only the date is fetched: ${JSON.stringify(served)}`);
+    page.close();
+  });
+
+  await scenario('newer lists on GitHub replace the grid in place, keeping the search text and focus', async () => {
+    let release;
+    holdVersion = new Promise((r) => {
+      release = r;
+    });
+    const page = await open('#companies', { waitForSnapshot: false });
+    await page.waitFor(`document.getElementById('company-search') && document.querySelector('.company')`, { what: 'the grid' });
+    await page.eval(`(() => { const s = document.getElementById('company-search'); s.focus(); s.value = 'newc'; s.dispatchEvent(new Event('input')); })()`);
+    await page.waitFor(`/No company matches/.test(document.querySelector('.company-grid-box').textContent)`, { what: 'no match yet' });
+    snapshot = { generatedAt: '2030-01-04T00:00:00.000Z', index: { ...INDEX, companies: [...INDEX.companies, { slug: 'newco', name: 'Newco', count: 1 }] } };
+    release();
+    holdVersion = null;
+    await page.waitFor(`[...document.querySelectorAll('.company')].some((c) => /Newco/.test(c.textContent))`, { what: 'the new company' });
+    check(await page.eval(`document.activeElement && document.activeElement.id === 'company-search' && document.activeElement.value === 'newc'`), 'the search box keeps its text and focus');
+    const saved = await page.eval(`chrome.storage.local.get('companyDataVersion').then((v) => v.companyDataVersion.generatedAt)`);
+    check(saved === '2030-01-04T00:00:00.000Z', `the new date is saved: ${saved}`);
+    page.close();
+  });
+
+  await scenario('offline, the tab keeps the lists it downloaded last', async () => {
+    failDownloads = true;
+    const page = await open('#companies', { waitForSnapshot: false });
+    await page.waitFor(`document.getElementById('company-search') && document.querySelector('.company')`, { what: 'the grid' });
+    await page.eval(`(() => { const s = document.getElementById('company-search'); s.value = 'newco'; s.dispatchEvent(new Event('input')); })()`);
+    await page.waitFor(`[...document.querySelectorAll('.company')].some((c) => /Newco/.test(c.textContent))`, { what: 'the downloaded company' });
+    check(await page.eval(`!document.querySelector('#panel-companies [role="alert"]')`), 'no error is shown');
+    failDownloads = false;
+    page.close();
+  });
+
+  await scenario('with nothing downloaded and GitHub failing, the lists shipped with the extension still work', async () => {
+    await browser.serviceWorkerEval(`chrome.storage.local.get(null).then((all) => chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('companyData'))))`);
+    failDownloads = true;
+    const page = await open('#companies', { waitForSnapshot: false });
     await page.waitFor(`document.querySelector('.company')`, { what: 'the grid from the bundled lists' });
     check(await page.eval(`!document.querySelector('#panel-companies [role="alert"]')`), 'no error is shown');
     // A company opens from the bundled copy too.

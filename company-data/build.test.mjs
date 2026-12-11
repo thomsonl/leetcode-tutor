@@ -32,19 +32,38 @@ test('toRow keeps good rows compact and rejects bad ones', () => {
   assert.equal(toRow({ ...problem(0, 'a') }), null);
 });
 
-test('build writes an index and one file per company with data, skipping bad slugs', async () => {
+test('build writes an index, one file per company with data, version.json and companies.json, skipping bad slugs', async () => {
   const { files, failures } = await build(opts, { fetchImpl: stubFetch(routes) });
   assert.equal(failures, 0);
-  assert.deepEqual([...files.keys()].sort(), ['acme.json', 'google.json', 'index.json']);
+  assert.deepEqual([...files.keys()].sort(), ['acme.json', 'companies.json', 'google.json', 'index.json', 'version.json']);
   assert.deepEqual(files.get('google.json').timeframes.all[1], [2, 'add-two-numbers', 'ADD-TWO-NUMBERS', 'M', 77.3]);
   assert.deepEqual(files.get('index.json').companies.map((c) => [c.slug, c.count]), [['acme', 1], ['google', 2]]);
+  const bundle = files.get('companies.json');
+  const { generatedAt } = files.get('version.json');
+  assert.ok(Number.isFinite(Date.parse(generatedAt)));
+  assert.equal(bundle.generatedAt, generatedAt);
+  assert.equal(files.get('index.json').generatedAt, generatedAt);
+  assert.deepEqual(bundle.companies, files.get('index.json').companies);
+  assert.deepEqual(bundle.lists.google, { timeframes: files.get('google.json').timeframes });
 });
 
-test('build keeps the old timestamp when nothing changed', async () => {
+test('the extension accepts what the build writes', async () => {
+  const { validateBundle, validateVersion, validateIndex } = await import('../extension/shared/company-data.js');
+  const { files } = await build(opts, { fetchImpl: stubFetch(routes) });
+  assert.ok(validateVersion(files.get('version.json')));
+  assert.ok(validateIndex(files.get('index.json')));
+  assert.deepEqual(Object.keys(validateBundle(files.get('companies.json')).lists), ['acme', 'google']);
+});
+
+test('build keeps the old date when nothing changed, and moves it when only a list changed', async () => {
   const first = await build(opts, { fetchImpl: stubFetch(routes) });
-  const previous = { ...first.files.get('index.json'), generatedAt: '2020-01-01T00:00:00.000Z' };
-  const second = await build(opts, { fetchImpl: stubFetch(routes), previousIndex: previous });
-  assert.equal(second.files.get('index.json').generatedAt, '2020-01-01T00:00:00.000Z');
+  const previousBundle = { ...first.files.get('companies.json'), generatedAt: '2020-01-01T00:00:00.000Z' };
+  const second = await build(opts, { fetchImpl: stubFetch(routes), previousBundle });
+  for (const name of ['companies.json', 'version.json', 'index.json']) assert.equal(second.files.get(name).generatedAt, '2020-01-01T00:00:00.000Z', name);
+  // Same companies and counts, one frequency different: the index alone would not show it.
+  const changed = { ...routes, '/companies/acme/timeframes/all/problems': { problems: [problem(3, 'x', 'Hard', 11)] } };
+  const third = await build(opts, { fetchImpl: stubFetch(changed), previousBundle });
+  assert.notEqual(third.files.get('version.json').generatedAt, '2020-01-01T00:00:00.000Z');
 });
 
 test('build refuses to write anything when too many companies fail', async () => {
@@ -61,7 +80,7 @@ test('writeFiles removes files of companies that are gone and leaves other files
   fs.writeFileSync(path.join(dir, 'README.md'), 'keep');
   const { files } = await build(opts, { fetchImpl: stubFetch(routes) });
   writeFiles(dir, files);
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['README.md', 'acme.json', 'google.json', 'index.json']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['README.md', 'acme.json', 'companies.json', 'google.json', 'index.json', 'version.json']);
   fs.rmSync(dir, { recursive: true });
 });
 
