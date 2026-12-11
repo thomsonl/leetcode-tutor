@@ -13,12 +13,9 @@ The store only requires each upload to carry a higher version than the last one;
 
 ## Must be done before you press Submit
 
-1. Merge `prompt-evals` to `main` and push, so the privacy policy URL below serves the current policy.
-   Today that URL still serves the older capture-only policy.
-2. Publish helper 0.1.7 to npm (`npm publish` from `helper/`; npm has only 0.1.6, and MyLeet 1.5.1 asks for 0.1.7 or newer). The helper bundles its own copy of the tutor prompt, so this is also what brings the 1.5.1 prompt to the Claude and ChatGPT subscriptions.
-   Until it is published, the options page's install command (`npx leetcode-capture-helper install`) fails, so the Claude and ChatGPT subscription paths do not work for a store user.
-   If you submit before publishing it, paste the "Description without the subscription line" variant below instead.
-3. Run `npm test` and `npm run lint:amo` in `extension/`.
+1. Done 2026-12-11: `main` is pushed (c16ad70), so the privacy policy URL below serves the current policy, including the company-list check.
+2. Done 2026-12-11: helper 0.1.7 is on npm (MyLeet 1.5.1 asks for 0.1.7 or newer), so the full description, with the subscription line, is the one to paste.
+3. Done 2026-12-11: `npm test` (505 pass), `npm run lint:amo` (0 errors) and all 19 e2e scripts in `extension/e2e/`.
 4. Run `npm run build:chrome` in `extension/` and upload `extension/web-ext-artifacts/leetcode_capture-chrome-1.5.1.zip`.
    That is the chrome build of `scripts/build.mjs` (no `background.scripts`, which Chrome warns about), zipped with `manifest.json` at the root.
    `npm run build:amo` makes the Firefox package and is not the one to upload here.
@@ -37,6 +34,7 @@ This release is a tutor:
 - Progress tracking and "Practice a skill" suggestions, built from lists and LeetCode's public problem metadata bundled in the package (`shared/catalog.js`, `shared/roadmap.js`, `shared/problem-index.js`); no new permission and no network use for them.
 - A new manifest description.
 - Optional GitHub sync (Settings): signs in with GitHub's device flow for the "MyLeet for LeetCode" GitHub App and commits the user's submissions to a repository they own. It uses the existing optional host permissions, asked for `https://github.com/*` and `https://api.github.com/*` only when the user presses Connect GitHub.
+- A Companies tab with company problem lists. A copy ships in the package; each time the tab opens it fetches one small public file (`version.json`) from the project's public GitHub data branch on `raw.githubusercontent.com`, and downloads `companies.json` only when newer lists exist. Plain data, never run as code, no user data sent, and no permission needed (GitHub serves these files to any origin).
 - The `alarms` permission (no install warning), so a GitHub commit that failed is tried again later, with backoff, even after the background worker stopped.
 
 ## Files to upload
@@ -191,7 +189,7 @@ Tutor the user on the LeetCode problem they are solving: read the problem and th
 **Are you using remote code?** No, I am not using remote code.
 
 ```
-All JavaScript ships in the package. Model replies are shown as text and never executed, and the bundled problem data is plain data.
+All JavaScript ships in the package. Model replies are shown as text and never executed, and the bundled problem data and the company lists it fetches from the project's public GitHub data branch are plain JSON data, never run.
 ```
 
 **Data usage, what the extension collects or handles** (the store counts data kept only in the browser too):
