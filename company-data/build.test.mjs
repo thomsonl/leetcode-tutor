@@ -69,6 +69,10 @@ test('parseArgs needs --out and rejects unknown options', () => {
   assert.throws(() => parseArgs([]), /--out/);
   assert.throws(() => parseArgs(['--out=x', '--nope']), /unknown/);
   assert.deepEqual(parseArgs(['--out=x', '--timeframes=all,six-months']).timeframes, ['all', 'six-months']);
+  // The workflow's own form (.github/workflows/company-data.yml), which the first run rejected.
+  assert.equal(parseArgs(['--out', 'out']).out, 'out');
+  assert.deepEqual(parseArgs(['--out', 'o', '--limit', '3']), { ...parseArgs(['--out=o', '--limit=3']) });
+  assert.throws(() => parseArgs(['--out']), /needs a value/);
 });
 
 import { mergeDuplicates } from './merge.mjs';

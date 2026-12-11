@@ -29,14 +29,18 @@ const PROBLEM_URL = /^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)\/?$/;
 
 export function parseArgs(argv) {
   const o = { out: null, timeframes: ['all'], delay: 300, limit: Infinity, base: 'https://leetbot.org/api' };
-  for (const a of argv) {
-    const [k, v] = a.startsWith('--') ? a.slice(2).split('=') : [];
+  // Each option is --name=value or --name value (the workflow uses the second).
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    let [k, v] = a.startsWith('--') ? a.slice(2).split('=') : [];
+    if (!['out', 'timeframes', 'delay', 'limit', 'base'].includes(k)) throw new Error(`unknown option ${a}`);
+    if (v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith('--')) v = argv[++i];
+    if (v === undefined) throw new Error(`--${k} needs a value`);
     if (k === 'out') o.out = v;
     else if (k === 'timeframes') o.timeframes = v.split(',').filter(Boolean);
     else if (k === 'delay') o.delay = Number(v);
     else if (k === 'limit') o.limit = Number(v);
     else if (k === 'base') o.base = v.replace(/\/$/, '');
-    else throw new Error(`unknown option ${a}`);
   }
   if (!o.out) throw new Error('--out DIR is required');
   return o;
