@@ -143,14 +143,14 @@ try {
     check(/Up to date: 131 problems/.test(await sync()), 'a second press adds nothing');
   });
 
-  const syncUi = () => options.eval(`(() => { const b = document.getElementById('sync-btn'); const l = document.getElementById('sync-last'); return { label: b.textContent, disabled: b.disabled, login: b.dataset.login || '', bg: getComputedStyle(b).backgroundColor, last: l.textContent, lastSize: parseFloat(getComputedStyle(l).fontSize), btnSize: parseFloat(getComputedStyle(b).fontSize), lastLeft: l.getBoundingClientRect().left, btnRight: b.getBoundingClientRect().right, lastTop: l.getBoundingClientRect().top, btnTop: b.getBoundingClientRect().top, btnH: b.getBoundingClientRect().height }; })()`);
+  const syncUi = () => options.eval(`(() => { const b = document.getElementById('sync-btn'); const l = document.getElementById('sync-last'); return { label: b.textContent, disabled: b.disabled, login: b.dataset.login || '', bg: getComputedStyle(b).backgroundColor, last: l.textContent, lastSize: parseFloat(getComputedStyle(l).fontSize), btnSize: parseFloat(getComputedStyle(b).fontSize), lastRight: l.getBoundingClientRect().right, btnLeft: b.getBoundingClientRect().left, lastTop: l.getBoundingClientRect().top, btnTop: b.getBoundingClientRect().top, btnH: b.getBoundingClientRect().height }; })()`);
   const wake = () => options.eval(`window.dispatchEvent(new Event('focus'))`);
 
-  await scenario('Last synced shows beside the button in a smaller font', async () => {
+  await scenario('Last synced shows just before the button in a smaller font', async () => {
     const ui = await syncUi();
     check(/^Last synced (just now|\d+ min ago)$/.test(ui.last), ui.last);
     check(ui.lastSize < ui.btnSize, `font ${ui.lastSize} vs ${ui.btnSize}`);
-    check(ui.lastLeft >= ui.btnRight && ui.lastLeft - ui.btnRight < 24, `gap ${ui.lastLeft - ui.btnRight}`);
+    check(ui.btnLeft >= ui.lastRight && ui.btnLeft - ui.lastRight < 24, `gap ${ui.btnLeft - ui.lastRight}`);
     check(Math.abs(ui.lastTop + 8 - (ui.btnTop + ui.btnH / 2)) < 4, 'vertically centred on the button');
     // The button stays put whatever the text says (it used to move a few pixels as minutes passed).
     const lefts = await options.eval(`(() => {

@@ -127,9 +127,9 @@ try {
         const select = document.getElementById('list-select').getBoundingClientRect();
         const total = document.querySelector('.total').getBoundingClientRect();
         const button = document.getElementById('sync-btn').getBoundingClientRect();
-        return { cards: document.querySelectorAll('.card.lists').length, out: select.right > box.right + 0.5 || button.right > box.right + 0.5 || button.left < box.left - 0.5, below: button.right <= total.left, sameColumn: Math.abs(total.right - box.right) < 24 || ${width} < 761 };
+        return { cards: document.querySelectorAll('.card.lists').length, out: select.right > box.right + 0.5 || button.right > box.right + 0.5 || button.left < box.left - 0.5, below: button.right <= total.left || total.top >= button.bottom, totalOut: total.right > box.right + 0.5, sameColumn: Math.abs(total.right - box.right) < 24 || ${width} < 761 };
       })()`);
-      check(m.cards === 0 && !m.out && m.below && m.sameColumn, `${width}: ${JSON.stringify(m)}`);
+      check(m.cards === 0 && !m.out && !m.totalOut && m.below && m.sameColumn, `${width}: ${JSON.stringify(m)}`);
       await page.screenshot(path.join(shots, `picker-${width}-dark.png`), { width, height: width === 400 ? 700 : 500, scheme: 'dark' });
     });
   }
