@@ -687,7 +687,9 @@ import { PROVIDERS } from "./shared/providers.js";
         if (up.ok) {
           helper = up.result;
           helperOffline = null;
-          break;
+          // A too-old helper is being started again from the copy on disk;
+          // wait for the new one rather than stop at the old one's answer.
+          if (!helperInfo.helperOld) break;
         }
         // eslint-disable-next-line no-await-in-loop
         await new Promise((resolve) => setTimeout(resolve, 700));
@@ -702,7 +704,7 @@ import { PROVIDERS } from "./shared/providers.js";
       const version = helperInfo && helperInfo.host && helperInfo.host.version;
       if (helper && helperInfo && helperInfo.state === "running") {
         helperCheckNote = helperInfo.helperOld
-          ? `Still version ${version}, which is too old. It restarts about 30 seconds after you close the last LeetCode tab. Check again then.`
+          ? `Still version ${version}, which is too old. Update it with the command above, then Check again.`
           : `Running${version ? `, version ${version}` : ""}.`;
       }
       else if (helperInfo && (helperInfo.state === "not-installed" || helperProbe === "not-installed")) helperCheckNote = "Not installed yet.";
@@ -1207,12 +1209,25 @@ import { PROVIDERS } from "./shared/providers.js";
     return firstRun && addNeedsNothing ? addProvider : selected;
   }
 
+  // What the student typed into a group's fields and has not saved yet, to carry
+  // over a redraw. Only a field whose value differs from the one it was drawn
+  // with counts: carrying every field kept the placeholders of a draw made
+  // before the helper answered, so Settings showed 6 exchanges for a saved 10
+  // (or the default context window) and the next save wrote them back.
+  function typedValues(group) {
+    const typed = {};
+    for (const el of group.querySelectorAll("input[id]")) {
+      if (el.type === "radio" || el.type === "checkbox" || el.disabled) continue;
+      if (el.value !== el.defaultValue) typed[el.id] = el.value;
+    }
+    return typed;
+  }
+
   // The local server group in Advanced: there while a local model is saved, selected or being added.
   function renderLocalServer() {
     const fields = $("local-server-fields");
     if (!fields || !catalog || !catalog.local) return;
-    const typed = {};
-    for (const el of fields.querySelectorAll("input[id]")) if (!el.disabled) typed[el.id] = el.value;
+    const typed = typedValues(fields);
     fields.textContent = "";
     fields.appendChild(providerCard("local"));
     // How many exchanges a local model is sent each turn belongs with the server it runs on.
@@ -1237,10 +1252,7 @@ import { PROVIDERS } from "./shared/providers.js";
   function drawAll() {
     const fieldset = $("providers");
     const cardProvider = cardProviderNow();
-    const typed = {};
-    if (drawnProvider === cardProvider) {
-      for (const el of fieldset.querySelectorAll("input[id]")) if (el.type !== "radio" && el.type !== "checkbox" && !el.disabled) typed[el.id] = el.value;
-    }
+    const typed = drawnProvider === cardProvider ? typedValues(fieldset) : {};
     for (const node of [...fieldset.children]) if (node.tagName !== "LEGEND") node.remove();
     // A local model's server settings are shared by every local model, so they are drawn in Advanced.
     if (catalog[cardProvider] && cardProvider !== "local") fieldset.appendChild(providerCard(cardProvider));

@@ -101,10 +101,16 @@ let failures = 0;
 
 // `mock` answers the relay; null means no relay at all (every request to it
 // fails).
-async function scenario(name, mock, run) {
+// `seed` is put in the extension's storage first, and the extension reloaded
+// so its worker starts on it, the way an update leaves it.
+async function scenario(name, mock, run, { seed } = {}) {
   // LC_E2E_ONLY=<regex> runs only the scenarios whose name matches.
   if (process.env.LC_E2E_ONLY && !new RegExp(process.env.LC_E2E_ONLY).test(name)) return;
   browser = await launch({ extensionDir: copy.dir });
+  if (seed) {
+    await browser.serviceWorkerEval(`chrome.storage.local.set(${JSON.stringify(seed)})`);
+    await browser.reloadExtension();
+  }
   const page = await browser.openPage('about:blank');
   try {
     if (mock) await page.mockFetch('http://localhost:8135/*', mock.handler);
@@ -418,6 +424,56 @@ await scenario('behavior options round-trip', companion(), async (page) => {
   assert.deepEqual(options, { autoClearContext: false, localMaxHistoryTurns: 3 });
   assert.equal(await page.eval(`document.getElementById('autoClearContext').checked`), false);
 });
+
+// The real helper answers after the page has drawn itself once, with nothing
+// from it yet. That first draw's placeholder must not stick: found in a real
+// 1.4.0 to 1.5.0 update, where Settings showed 6 for a saved 10 and the next
+// save of any other setting wrote 6 back.
+const answersLate = (mock, ms) => ({
+  handler: async (request) => {
+    if (request.body && request.body.method === 'get') await new Promise((r) => setTimeout(r, ms));
+    return mock.handler(request);
+  },
+});
+const lateStored = applyPatch(emptySettings(), {
+  provider: 'claude',
+  providers: { local: { model: 'gpt-oss:20b', contextTokens: 16384 } },
+  options: { autoClearContext: false, localMaxHistoryTurns: 10 },
+  profiles: [
+    { id: 'local-1a2b3c4d', provider: 'local', model: 'gpt-oss:20b', label: 'Gemma local' },
+    { id: 'claude-1a2b3c4d', provider: 'claude', model: null, label: 'My Claude' },
+  ],
+  activeProfile: 'claude-1a2b3c4d',
+});
+// The browser's own record, as a 1.4.0 student who runs a local model through
+// the helper has it: the same models, and options the helper has since moved past.
+const lateExtension = {
+  tutorSettings: {
+    version: 2,
+    provider: 'claude',
+    runtimes: { local: 'helper', anthropic: 'extension', openai: 'extension' },
+    providers: { local: { baseUrl: 'http://localhost:11434/v1', model: 'gpt-oss:20b', contextTokens: 8192 }, anthropic: { model: null }, openai: { model: null, baseUrl: 'https://api.openai.com/v1' } },
+    options: { autoClearContext: true, localMaxHistoryTurns: 6 },
+    profiles: lateStored.profiles,
+    activeProfile: 'claude-1a2b3c4d',
+  },
+};
+const HELPER_ANSWERED = `document.getElementById('connection-text').textContent.includes('Claude subscription')`;
+await scenario('a helper that answers late still shows its saved local server settings, and another save keeps them', answersLate(companion({ stored: lateStored }), 1500), async (page) => {
+  await page.waitFor(HELPER_ANSWERED, { what: 'the helper\'s answer' });
+  assert.equal(await value(page, '#local-contextTokens'), '16384', 'the helper\'s context window');
+  assert.equal(await value(page, '#localMaxHistoryTurns'), '10', 'the saved number, not the placeholder');
+  await page.eval(`document.getElementById('autoClearContext').click()`);
+  await until(() => lastCall(page, 'save'), 'the toggle saved');
+  await page.waitFor(SAVED, { what: 'the toggle saved' });
+  assert.deepEqual(lastCall(page, 'save').body.params.patch.options, { autoClearContext: true, localMaxHistoryTurns: 10 }, 'the other save leaves the number alone');
+  // A number the student types before the helper answers is still theirs after it does.
+  await page.send('Page.navigate', { url: `chrome-extension://${browser.extensionId}/settings.html` });
+  await page.waitFor(`document.getElementById('localMaxHistoryTurns') !== null && !${HELPER_ANSWERED}`, { what: 'the first draw again' });
+  await page.eval(`(() => { const el = document.getElementById('localMaxHistoryTurns'); el.value = '7'; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.waitFor(HELPER_ANSWERED, { what: 'the helper\'s answer' });
+  assert.equal(await value(page, '#localMaxHistoryTurns'), '7', 'the typed number is kept');
+}, { seed: lateExtension });
 
 await scenario('settings save by themselves: a toggle saves at once, a field when it is left, and nothing else changes the note', companion(), async (page) => {
   const result = () => page.eval(`({ text: document.getElementById('save-result').textContent, kind: document.getElementById('save-result').getAttribute('data-kind') })`);
