@@ -344,6 +344,19 @@ export function createHelperLauncher({
       return view();
     },
 
+    // Start the helper again from what is installed now. A copy updated on
+    // disk (the update command run in a terminal) is used only once the
+    // browser starts the host again, which otherwise waits for the last tab
+    // and the options page to let go.
+    restart() {
+      if (!port) return this.retry();
+      disconnect('idle');
+      retryDelay = RETRY_MIN_MS;
+      update();
+      emit();
+      return view();
+    },
+
     view,
 
     onChange(listener) {

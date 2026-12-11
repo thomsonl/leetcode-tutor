@@ -344,6 +344,31 @@ test('retry asks a connected helper to start again, in case its relay or tutor w
   assert.deepEqual(types(ports[0]), ['start', 'start']);
 });
 
+test('restart lets go of the running host and starts a new one, which runs the copy now on disk', (t) => {
+  const { launcher, ports, types } = setup(t);
+  launcher.setWanted(true);
+  launcher.tabOpened(1, URL_A);
+  ports[0].onMessage.fire({ type: 'status', version: '0.1.6' });
+  launcher.restart();
+  assert.equal(ports[0].disconnected, true, 'the old host is let go');
+  assert.equal(ports.length, 2, 'a new host is started at once');
+  assert.deepEqual(types(ports[1]), ['start']);
+  // The old port's own disconnect event changes nothing now.
+  ports[0].onDisconnect.fire(ports[0]);
+  assert.equal(ports.length, 2);
+  assert.notEqual(launcher.view().state, 'error');
+});
+
+test('restart with nothing connected is a retry', (t) => {
+  const { launcher, ports } = setup(t);
+  launcher.setWanted(true);
+  launcher.setHeld(true);
+  ports[0].drop('Specified native messaging host not found.');
+  assert.equal(launcher.view().state, 'not-installed');
+  launcher.restart();
+  assert.equal(ports.length, 2, 'looked for again');
+});
+
 // ---- finishing the setup after the nativeMessaging grant -------------------
 // (shared/native-setup.js: a context running when Allow was clicked has no
 // connectNative until it starts again.)

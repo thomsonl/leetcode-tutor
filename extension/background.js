@@ -520,7 +520,12 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (message.type === "lc-tutor:helper-retry") {
         await refreshHelper();
-        launcher.retry();
+        // A helper too old to use may already be updated on disk: starting it
+        // again picks that copy up now, instead of after every tab and this
+        // page are closed.
+        const running = launcher.view();
+        if (running.state === "running" && helperTooOld(running.host && running.host.version)) launcher.restart();
+        else launcher.retry();
       }
       if (message.type === "lc-tutor:helper-update-check") launcher.checkUpdate();
       if (message.type === "lc-tutor:helper-update") launcher.updateNow();
